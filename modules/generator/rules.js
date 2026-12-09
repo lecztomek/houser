@@ -100,7 +100,8 @@
   // floor:'auto' – kondygnacja pomieszczenia (dla pomieszczeń, które generator może przenieść)
   const RULES=[
     {id:'minArea',group:'Powierzchnie',each:r=>!r.t.void,make:r=>({type:'minArea',severity:'hard',room:r.id,value:Math.round(r.area*.82*2)/2,label:r.name+': min. '+f1(r.area*.82)+' m²'})},
-    {id:'maxArea',group:'Powierzchnie',each:r=>!r.t.void&&!r.t.hab,make:r=>({type:'maxArea',severity:'medium',room:r.id,value:Math.round(r.area*1.25*2)/2,label:r.name+': maks. '+f1(r.area*1.25)+' m² (bez marnowania miejsca)'})},
+    // zaplecze – maks. 125% programu; pokoje mieszkalne mogą być większe (cel: metraż na pokoje), ale bez przesady – maks. 160%
+    {id:'maxArea',group:'Powierzchnie',each:r=>!r.t.void,make:r=>{const k=r.t.hab?1.6:1.25;return {type:'maxArea',severity:'medium',room:r.id,value:Math.round(r.area*k*2)/2,label:r.name+': maks. '+f1(r.area*k)+' m² (bez marnowania miejsca)'}}},
     {id:'minWidth',group:'Szerokości',each:r=>!r.t.void,make:(r,a,P)=>{const k=sizeK(P),m=r.id==='sypialnia1'?Math.round((k<.95?2.9:k>1.15?3.2:3)*10)/10:r.t.minW;return {type:'minRoomWidth',severity:'hard',room:r.id,meters:m,label:r.name+': szerokość min. '+f1(m)+' m'}}},
     {id:'window',group:'Światło',each:r=>r.t.hab,make:r=>({type:'edge',severity:'hard',room:r.id,edge:'any',label:r.name+': przy ścianie zewnętrznej (okno)'})},
     {id:'salonGarden',group:'Strony świata',each:r=>r.type==='salon',make:(r,a)=>[{type:'edge',severity:'hard',room:r.id,edge:D[a.garden],label:'Salon od ogrodu ('+PL[a.garden]+')'},
@@ -158,5 +159,64 @@
     {id:'floorsBalance',group:'Oszczędność miejsca',when:a=>!one(a),make:()=>({type:'floorsBalance',gen:true,severity:'medium',tol:.12,label:'Parter i piętro podobnie wykorzystane (bez pustych metrów na żadnej kondygnacji)'})},
     {id:'stairs',group:'Komunikacja',when:a=>!one(a),make:()=>({type:'stairsFit',gen:true,severity:'hard',label:'Schody mieszczą się w holu na obu kondygnacjach'})}
   ];
-  global.HouserGenRules={TYPES,QUESTIONS,ROOMS,RULES,RULE_OPTS,STEPS,CAT_OPTS};
+  // ---------- tryb „pomieszczenia”: inwestor sam wybiera pomieszczenia na parterze i na górze (liczba, wielkość) oraz połączenia
+  // paleta: typ w kreatorze -> typ generatora, nazwa, maks. liczba, metraż wg wielkości (s/m/l), czy ma wybór wielkości
+  const PALETTE={
+    salon:{type:'salon',name:'Salon',max:1,area:{s:22,m:28,l:38},sz:true,floors:['ground']},
+    jadalnia:{type:'jadalnia',name:'Jadalnia',max:1,area:{s:8,m:11,l:15},sz:true,floors:['ground']},
+    kuchnia:{type:'kuchnia',name:'Kuchnia',max:1,area:{s:8,m:11,l:15},sz:true,floors:['ground']},
+    spizarnia:{type:'spizarnia',name:'Spiżarnia',max:1,area:{s:2.5,m:3.5,l:5},floors:['ground']},
+    sypialnia:{type:'sypialnia',name:'Sypialnia',max:6,area:{s:9.5,m:12,l:15},sz:true,floors:['ground','upper']},
+    lazienka:{type:'lazienka',name:'Łazienka',max:3,area:{s:5,m:7,l:9},sz:true,floors:['ground','upper']},
+    ensuite:{type:'lazienka_p',name:'Łazienka przy sypialni głównej',max:1,area:{s:4.5,m:5.5,l:7},floors:['ground','upper']},
+    wc:{type:'wc',name:'WC',max:2,area:{s:2,m:2.5,l:3},floors:['ground','upper']},
+    garderoba:{type:'garderoba',name:'Garderoba',max:1,area:{s:3.5,m:5,l:7},floors:['ground','upper']},
+    gabinet:{type:'gabinet',name:'Gabinet',max:2,area:{s:8,m:10,l:13},sz:true,floors:['ground','upper']},
+    gosc:{type:'gosc',name:'Pokój gościnny',max:1,area:{s:9,m:11,l:13},floors:['ground']},
+    pralnia:{type:'pralnia',name:'Pralnia',max:1,area:{s:3,m:4.5,l:6},floors:['ground','upper']},
+    garaz:{type:'garaz',name:'Garaż (liczba aut)',max:2,area:{s:20,m:20,l:20},floors:['ground']},
+    pustka:{type:'pustka',name:'Antresola – pustka nad salonem',max:1,area:{s:9,m:12,l:16},floors:['upper']}};
+  const DEF_PROG={one:{ground:{salon:1,kuchnia:1,spizarnia:1,sypialnia:3,lazienka:1,ensuite:1,garderoba:1,pralnia:1,garaz:1}},
+    two:{ground:{salon:1,kuchnia:1,spizarnia:1,lazienka:1,garaz:1,gabinet:1},upper:{sypialnia:3,lazienka:1,ensuite:1,garderoba:1,pralnia:1}}};
+  // połączenia między pomieszczeniami: [a, b, domyślnie, opis]; a / b – typ z palety albo konkretne pomieszczenie (master – sypialnia główna)
+  const LINKS=[['salon','kuchnia','must','otwarta kuchnia – przejście'],['salon','jadalnia','must',''],['kuchnia','jadalnia','must',''],['kuchnia','spizarnia','must',''],
+    ['master','ensuite','must','łazienka tylko z sypialni'],['master','garderoba','must',''],['garaz','tech','must','wejście z garażu do domu'],['garaz','pralnia','may',''],['pralnia','lazienka','may',''],
+    ['wiatrolap','salon','may',''],['wiatrolap','kuchnia','may',''],['salon','gabinet','may',''],
+    ['salon','sypialnia','never','sypialnie nie z salonu'],['kuchnia','sypialnia','never',''],['kuchnia','lazienka','never','WT'],['kuchnia','wc','never','WT'],['salon','lazienka','never',''],['salon','wc','never',''],['garaz','sypialnia','never',''],['garaz','salon','never','']];
+  const linkKey=(a,b)=>a+'|'+b,linkOf=(A,a,b)=>(A.links||{})[linkKey(a,b)]||(LINKS.find(l=>l[0]===a&&l[1]===b)||[])[2]||'may';
+  // pomieszczenia z list parteru i góry; numeracja zgodna z resztą reguł (sypialnia1 = główna, lazienka2 = przy sypialni)
+  function customRooms(A){const one=A.storeys==='1',G=A.progG||{},U=one?{}:(A.progU||{}),rooms=[],sz=k=>(A.sz||{})[k]||'m',T0=TYPES;
+    const add=(id,type,f,area,name,extra)=>{const t=T0[type];rooms.push({id,type,f,area,name:name||t.name,color:t.color,...(extra||{})})};
+    add('wiatrolap','wiatrolap','ground',4.5);add('tech','tech','ground',+(G.garaz||0)?4.5:6);
+    const masterF=(U.ensuite||U.garderoba)&&(U.sypialnia||0)>0?'upper':(G.ensuite||G.garderoba)&&(G.sypialnia||0)>0?'ground':(U.sypialnia||0)>0?'upper':'ground';
+    let bi=2;for(const [f,L] of [[masterF,masterF==='ground'?G:U],[masterF==='ground'?'upper':'ground',masterF==='ground'?U:G]]){for(let i=0;i<(+L.sypialnia||0);i++){const master=f===masterF&&i===0;
+      add(master?'sypialnia1':'sypialnia'+(bi++),'sypialnia',f,master?Math.max(PALETTE.sypialnia.area[sz('master')]+3,(+A.masterMin||0)*1.05):PALETTE.sypialnia.area[sz('sypialnia')],master?'Sypialnia główna':'Sypialnia '+(bi-1))}}
+    for(const [f,L] of [['ground',G],['upper',U]]){
+      for(const [k,n0] of Object.entries(L)){const p=PALETTE[k],n=Math.min(+n0||0,p?.max||0);if(!p||!n||k==='sypialnia')continue;if(f==='upper'&&!p.floors.includes('upper'))continue;
+        for(let i=1;i<=n;i++){const ar=p.area[p.sz?sz(k):'m'];
+          if(k==='lazienka'){const base=f==='upper'||one?'lazienka':'lazienka_p',id=i===1?base:base+(i+1);add(id,f==='upper'||one?'lazienka':'lazienka_p',f,ar,i===1?'Łazienka':'Łazienka '+i)}
+          else if(k==='ensuite'){if(f!==masterF||i>1)continue;add('lazienka2','lazienka_p',f,ar,'Łazienka przy sypialni',{blk:'night',door:['sypialnia1','hol']})}
+          else if(k==='garderoba'){add(i===1?'garderoba':'garderoba'+i,'garderoba',f,ar,null,f===masterF?{door:['sypialnia1','hol_gora','hol']}:null)}
+          else if(k==='garaz'){if(i>1)continue;add('garaz','garaz','ground',n>1?36:20,n>1?'Garaż (2 auta)':'Garaż')}
+          else if(k==='salon'){add('salon','salon',f,Math.max(ar+(L.jadalnia?0:8),(+A.salonMin||0)*1.05),L.jadalnia?'Salon':'Salon z jadalnią')}
+          else if(k==='pustka'){add('pustka','pustka','upper',ar)}
+          else add(i===1?k:k+i,p.type,f,ar,i===1?null:p.name+' '+i)}}}
+    return rooms}
+  // pola, z których korzystają pozostałe reguły (sypialnie, dodatki, garaż, kuchnia, zasady) – wyliczone z list i połączeń
+  function deriveRooms(o){const one=o.storeys==='1',d=DEF_PROG[one?'one':'two'];if(!o.progG)o.progG={...d.ground};if(!one&&!o.progU)o.progU={...(d.upper||{})};
+    const G=o.progG,U=one?{}:(o.progU||{}),has=k=>(+G[k]||0)+(+U[k]||0)>0;
+    o.beds=Math.max(1,(+G.sypialnia||0)+(+U.sypialnia||0));o.garage=String(Math.min(2,+G.garaz||0));
+    o.extras=[['pantry','spizarnia'],['dress','garderoba'],['laundry','pralnia'],['bath2','ensuite'],['office','gabinet'],['guest','gosc'],['mezz','pustka']].filter(([,k])=>has(k)).map(([e])=>e);
+    o.kitchen=linkOf(o,'salon','kuchnia')==='must'?'open':'closed';
+    const lr=new Set((o.rules||[]).filter(r=>!['ensuite','pantryKitchen','dressMaster','garageUtility','diningSalon'].includes(r)));
+    if(has('ensuite')&&linkOf(o,'master','ensuite')==='must')lr.add('ensuite');if(has('spizarnia')&&linkOf(o,'kuchnia','spizarnia')==='must')lr.add('pantryKitchen');
+    if(has('garderoba')&&linkOf(o,'master','garderoba')==='must')lr.add('dressMaster');if(+G.garaz&&linkOf(o,'garaz','tech')==='must')lr.add('garageUtility');if(has('jadalnia'))lr.add('diningSalon');
+    o.rules=[...lr];return o}
+  // połączenia -> warunki: „musi” = drzwi albo przejście (twardo), „nigdy” = bez drzwi (twardo); a / b rozwinięte na pomieszczenia programu
+  const linkIds=(P,k)=>k==='master'?['sypialnia1']:k==='ensuite'?['lazienka2']:P.rooms.filter(r=>k==='sypialnia'?r.type==='sypialnia':k==='lazienka'?(r.type==='lazienka'||r.type==='lazienka_p')&&r.id!=='lazienka2':k==='tech'||k==='wiatrolap'?r.id===k:(r.id===k||r.id.replace(/\d+$/,'')===k)).map(r=>r.id);
+  RULES.push({id:'links',group:'Połączenia',when:a=>a.mode==='rooms',make:(r,a,P)=>{const out=[];for(const [A0,B0,,note] of LINKS){const v=linkOf(a,A0,B0);if(v==='may')continue;
+    for(const x of linkIds(P,A0))for(const y of linkIds(P,B0)){const rx=P.room(x),ry=P.room(y);if(!rx||!ry||rx.f!==ry.f||x===y)continue;const nm=id=>P.room(id).name;
+      if(v==='must'&&!['master|ensuite','master|garderoba','kuchnia|spizarnia','garaz|tech','salon|jadalnia','kuchnia|jadalnia'].includes(A0+'|'+B0))out.push({type:'openingBetween',severity:'hard',floor:rx.f,a:x,b:y,types:A0==='salon'&&B0==='kuchnia'?['opening']:['door','opening'],meters:A0==='salon'&&B0==='kuchnia'?2:.8,label:nm(x)+' – '+nm(y)+': połączone'});
+      if(v==='never')out.push({type:'noOpening',gen:true,severity:'hard',floor:rx.f,room:x,bs:[y],label:nm(x)+' – '+nm(y)+': bez drzwi'})}}return out}});
+  global.HouserGenRules={TYPES,QUESTIONS,ROOMS,RULES,RULE_OPTS,STEPS,CAT_OPTS,PALETTE,DEF_PROG,LINKS,linkOf,customRooms,deriveRooms};
 })(typeof window!=='undefined'?window:globalThis);

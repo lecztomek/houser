@@ -19,7 +19,7 @@
     {when:a=>a.garage==='0',hide:['rules:garageUtility']},
     {when:a=>!x(a,'pantry'),hide:['rules:pantryKitchen']},
     {when:a=>!x(a,'dress'),hide:['rules:dressMaster']},
-    {when:a=>!x(a,'bath2')||a.storeys!=='1',hide:['rules:ensuite']},
+    {when:a=>a.mode!=='rooms'&&(!x(a,'bath2')||a.storeys!=='1'),hide:['rules:ensuite']},
     {when:a=>a.storeys!=='1',hide:['rules:masterQuiet']},
     {when:a=>a.storeys==='1',hide:['rules:bathOverBath']},
     {when:a=>!x(a,'laundry'),hide:['cat:prLaundry']},
@@ -41,6 +41,6 @@
     return {spec:{kind:'houser-house-spec',version:1,...a},hidden,disabled,forced}}
   const spec=raw=>configure(raw).spec;
   // plik założeń -> odpowiedzi (np. wczytany plik); nieznane pola pomijamy
-  function read(o){if(!o||o.kind!=='houser-house-spec')throw new Error('To nie jest plik założeń domu.');const out={};for(const q of RU.QUESTIONS)if(o[q.id]!=null)out[q.id]=o[q.id];return out}
+  function read(o){if(!o||o.kind!=='houser-house-spec')throw new Error('To nie jest plik założeń domu.');const out={};for(const q of RU.QUESTIONS)if(o[q.id]!=null)out[q.id]=o[q.id];for(const k of ['mode','progG','progU','links','sz'])if(o[k]!=null)out[k]=o[k];return out}
   global.HouserWizard={CONFIG,configure,spec,read};
 })(typeof window!=='undefined'?window:globalThis);
