@@ -143,7 +143,8 @@
   // ---------- dach malowany na rzucie (elevationSettings.roofShape 'manual'): project.roof.parts =
   // [{id, name, cells:[[x,y]…] (kratki siatki domu), type:'gable'|'stepped'|'mono'|'flat'|'hip', ridge:'north-south'|'east-west',
   //   low:kierunek świata, w który opada dach jednospadowy, level:'top'|'low'|'custom', eave:[m] (custom), pitch:[°], eaves:false = bez okapów,
-  //   step:[m], stepHigh:kierunek wyższej połaci (uskok)}]
+  //   step:[m], stepHigh:kierunek wyższej połaci (uskok), frame:true = biała rama (obramowanie krawędzi dachu),
+  //   wall:'white'|'graphite'|'wood' – elewacja ścian pod tą częścią, gableFinish:'wood' – szczyt z desek}]
   // Każda część to prostokąt obejmujący jej kratki – jedno „skrzydło” dachu.
   const PART_TYPES={gable:'dwuspadowy',stepped:'dwuspadowy z uskokiem',mono:'jednospadowy',flat:'płaski',hip:'kopertowy (czterospadowy)'};
   const sideOfDir=(top,dir)=>{const b=Math.max(0,DIRS4.indexOf(top||'north')),d=DIRS4.indexOf(dir);return d<0?null:['top','right','bottom','left'][(d-b+4)%4]};
@@ -151,7 +152,9 @@
     (project.roof?.parts||[]).forEach((p,i)=>{const cs=(p.cells||[]).filter(q=>Array.isArray(q));if(!cs.length)return;let x0=Infinity,y0=Infinity,x1=-1,y1=-1;for(const [x,y] of cs){x0=Math.min(x0,x);y0=Math.min(y0,y);x1=Math.max(x1,x);y1=Math.max(y1,y)}
       const type=PART_TYPES[p.type]?p.type:'gable',pitch=clamp(num(p.pitch,n0.roofPitch),type==='flat'?0:5,60),tan=Math.tan(pitch*Math.PI/180),eaves=p.eaves!==false;
       const w={x0:x0*c,z0:y0*c,x1:(x1+1)*c,z1:(y1+1)*c,level:p.level==='low'?'low':'top',main:out.length===0,part:p.id||('p'+i),name:p.name||'',kind:type,pitch,
-        eave:p.level==='low'?n0.groundHeight:p.level==='custom'?clamp(num(p.eave,eaveA),1.5,15):eaveA,eo:eaves?n0.eaveOverhang:0,go:eaves?n0.gableOverhang:0,free0:true,free1:true,manual:true};
+        eave:p.level==='low'?n0.groundHeight:p.level==='custom'?clamp(num(p.eave,eaveA),1.5,15):eaveA,eo:eaves?n0.eaveOverhang:0,go:eaves?n0.gableOverhang:0,free0:true,free1:true,manual:true,
+        frame:!!p.frame,wall:['white','graphite','wood'].includes(p.wall)?p.wall:null,gableFinish:p.gableFinish==='wood'?'wood':null};
+      if(w.frame){w.go=Math.max(w.go,.45);w.eo=Math.max(w.eo,.12)} // biała rama: dach wysunięty przed szczyt, krawędzie jak gruba obwódka
       if(type==='mono'){const sd=sideOfDir(top,p.low||'south')||'bottom';w.slopeX=sd==='left'||sd==='right';w.lowA=sd==='left'||sd==='top'}
       else w.slopeX=slopesAcrossX(p.ridge==='north-south'?'north-south':'east-west',top);
       w.span=w.slopeX?w.x1-w.x0:w.z1-w.z0;w.l0=w.slopeX?w.z0:w.x0;w.l1=w.slopeX?w.z1:w.x1;const S=w.span,half=S/2;

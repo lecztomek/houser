@@ -93,12 +93,15 @@ function addBox(x0,y0,z0,x1,y1,z1,color,opt={}){ const p=[[x0,y0,z0],[x1,y0,z0],
 function floorCellOccupied(f,x,y){ const id=stateGrid(f)[y]?.[x]||''; if(!id) return false; return roomKind(f,id)!=='exteriorVoid'; }
 function buildWalls(){ const c=C(), e=elev(); const floorsToBuild=[['ground',0,e.groundHeight],['upper',e.groundHeight,e.eave]];
   // ściany we wnęce (od strony komórki-wnęki) są w cieniu – ciemniejszy kolor, żeby było widać głębokość
-  const col=(f,nx,ny,lit,sh)=>isVoidCell(f,nx,ny)?sh:lit;
+  const WALLC={white:['#f4f2ee','#d4d0c9'],graphite:['#4a4f57','#3a3e45'],wood:['#9a6b3f','#7d5532']},ws=multiRoof()?wings():[];
+  // kolor elewacji z części dachu nad ścianą (dach malowany: biała / grafitowa / drewno)
+  const colAt=(x,y,lit,sh,void_)=>{if(ws.length){const w=HouserModel.wingAt(ws,(x+.5)*c,(y+.5)*c);if(w?.wall){const k=WALLC[w.wall];return void_?k[1]:k[0]}}return void_?sh:lit};
+  const col=(f,nx,ny,lit,sh,x,y)=>colAt(x,y,lit,sh,isVoidCell(f,nx,ny));
   for(const [f,y0,y1] of floorsToBuild){ for(let y=0;y<H();y++) for(let x=0;x<W();x++){ if(!floorCellOccupied(f,x,y)) continue; const x0=x*c,z0=y*c,x1=(x+1)*c,z1=(y+1)*c;
-    if(!floorCellOccupied(f,x,y-1)){const k=col(f,x,y-1,'#efeae2','#cdc6bb');addQuad([x0,y0,z0],[x1,y0,z0],[x1,y1,z0],[x0,y1,z0],k,{stroke:k});}
-    if(!floorCellOccupied(f,x+1,y)){const k=col(f,x+1,y,'#ece7df','#c8c1b6');addQuad([x1,y0,z0],[x1,y0,z1],[x1,y1,z1],[x1,y1,z0],k,{stroke:k});}
-    if(!floorCellOccupied(f,x,y+1)){const k=col(f,x,y+1,'#efeae2','#cdc6bb');addQuad([x0,y0,z1],[x1,y0,z1],[x1,y1,z1],[x0,y1,z1],k,{stroke:k});}
-    if(!floorCellOccupied(f,x-1,y)){const k=col(f,x-1,y,'#ece7df','#c8c1b6');addQuad([x0,y0,z0],[x0,y0,z1],[x0,y1,z1],[x0,y1,z0],k,{stroke:k});} } }
+    if(!floorCellOccupied(f,x,y-1)){const k=col(f,x,y-1,'#efeae2','#cdc6bb',x,y);addQuad([x0,y0,z0],[x1,y0,z0],[x1,y1,z0],[x0,y1,z0],k,{stroke:k});}
+    if(!floorCellOccupied(f,x+1,y)){const k=col(f,x+1,y,'#ece7df','#c8c1b6',x,y);addQuad([x1,y0,z0],[x1,y0,z1],[x1,y1,z1],[x1,y1,z0],k,{stroke:k});}
+    if(!floorCellOccupied(f,x,y+1)){const k=col(f,x,y+1,'#efeae2','#cdc6bb',x,y);addQuad([x0,y0,z1],[x1,y0,z1],[x1,y1,z1],[x0,y1,z1],k,{stroke:k});}
+    if(!floorCellOccupied(f,x-1,y)){const k=col(f,x-1,y,'#ece7df','#c8c1b6',x,y);addQuad([x0,y0,z0],[x0,y0,z1],[x0,y1,z1],[x0,y1,z0],k,{stroke:k});} } }
 }
 
 // Wnęki i nadwieszenia: podłoga wnęki na piętrze (strop parteru), sufit nad wnęką, spód piętra nad wnęką parteru,
@@ -155,11 +158,14 @@ function buildRoofWings(){ const e=elev(),EO=e.eaveOverhang,GO=e.gableOverhang,t
       for(const [la,lb] of [[L0,l0],[l1,L1]]) if(lb-la>.01) addQuad(P(r,la,y0-t),P(r,lb,y0-t),P(r,lb,y1),P(r,la,y1),cap,cst);
       for(const [l,sg] of [[L0,-1],[L1,1]]){ const [qa,qb]=[P(Math.min(ca,cb),l,y0-t),P(Math.max(ca,cb),l+sg*.04,y1)]; addBox(Math.min(qa[0],qb[0]),y0-t,Math.min(qa[2],qb[2]),Math.max(qa[0],qb[0]),y1+.05,Math.max(qa[2],qb[2]),cap,cst); }
     }
-    {const d=eo<.02?.03:0;for(const a of [-eo-d,S+eo+d])Q(P(a,L0,lo-t),P(a,L1,lo-t),P(a,L1,lo),P(a,L0,lo),fas);} // bez okapu – deska czołowa tuż przed ścianą (bez migotania)
-    for(let [l,free] of [[L0,w.free0],[L1,w.free1]]){if(!free)continue;if(go<.02)l+=(l===L0?-.03:.03);Q(P(-eo,l,lo-t),P(r,l,tA-t),P(r,l,tA),P(-eo,l,lo),fas);Q(P(r,l,tB-t),P(S+eo,l,lo-t),P(S+eo,l,lo),P(r,l,tB),fas)}
+    const FR=w.frame,ft=FR?.38:t,fc=FR?'#f4f5f7':fas,fst=FR?'#c9cdd2':edge; // biała rama: grube białe krawędzie dachu
+    {const d=eo<.02?.03:0;for(const a of [-eo-d,S+eo+d])Q(P(a,L0,lo-ft),P(a,L1,lo-ft),P(a,L1,lo),P(a,L0,lo),fc,fst);
+      if(FR){for(const a of [-eo,S+eo]){const i=a<0?a+.25:a-.25;Q(P(a,L0,lo-ft),P(i,L0,lo-ft),P(i,L1,lo-ft),P(a,L1,lo-ft),fc,fst)}}} // bez okapu – deska czołowa tuż przed ścianą (bez migotania)
+    for(let [l,free] of [[L0,w.free0],[L1,w.free1]]){if(!free)continue;if(go<.02)l+=(l===L0?-.03:.03);Q(P(-eo,l,lo-ft),P(r,l,tA-ft),P(r,l,tA),P(-eo,l,lo),fc,fst);Q(P(r,l,tB-ft),P(S+eo,l,lo-ft),P(S+eo,l,lo),P(r,l,tB),fc,fst);
+      if(FR){const li=l+(l===L0?go:-go),ty=a=>(a<=r?tA-(r-a)*tan:tB-(a-r)*tan)-ft;for(const [a0,a1] of [[-eo,r],[r,S+eo]])Q(P(a0,l,ty(a0)),P(a1,l,ty(a1)),P(a1,li,ty(a1)),P(a0,li,ty(a0)),fc,fst)}} // rama: spód wysuniętej części dachu przed szczytem też biały
     if(soff&&eo>0){Q(P(-eo,L0,lo-t),P(0,L0,lo-t),P(0,L1,lo-t),P(-eo,L1,lo-t),soff,soff);Q(P(S,L0,lo-t),P(S+eo,L0,lo-t),P(S+eo,L1,lo-t),P(S,L1,lo-t),soff,soff)}
     // ściany szczytowe na wolnych końcach skrzydła
-    for(const [l,free] of [[w.l0,w.free0],[w.l1,w.free1]])if(free)addPoly(Math.abs(tA-tB)>.01?[P(0,l,w.eave),P(S,l,w.eave),P(r,l,tB),P(r,l,tA)]:[P(0,l,w.eave),P(S,l,w.eave),P(r,l,tA)],'#ddd7ce','#a79f93',1,1);
+    {const gc=w.gableFinish==='wood'?['#9a6b3f','#6b4423']:w.wall==='graphite'?['#4a4f57','#3a3e45']:['#ddd7ce','#a79f93'];for(const [l,free] of [[w.l0,w.free0],[w.l1,w.free1]])if(free)addPoly(Math.abs(tA-tB)>.01?[P(0,l,w.eave),P(S,l,w.eave),P(r,l,tB),P(r,l,tA)]:[P(0,l,w.eave),P(S,l,w.eave),P(r,l,tA)],gc[0],gc[1],1,1);}
     // szczyt skrzydła niższego przy ścianie wyższego – ściana pod dachem do styku
     if(w.level==='low')for(const [l,free] of [[w.l0,w.free0],[w.l1,w.free1]])if(!free)addPoly([P(0,l,w.eave),P(S,l,w.eave),P(r,l,tA)],'#ddd7ce','#a79f93',1,1); } }
 // części dachu malowanego: płaski (z obwódką), jednospadowy, kopertowy
@@ -224,6 +230,13 @@ function drawWallOpening(q,base,t0,t1,info){ info=info||HouserOpenings.resolve(p
   if(info.shape==='sloped'&&(info.slope==='manual'||q.f!=='ground')){ const lr=q.screenSide==='bottom'||q.screenSide==='left'; top=t=>{const p=P(t,0,0),u=lr?t-t0:t1-t;return base+HouserOpenings.slopedTop(info,u,len,q.f!=='ground'?roofY(p[0],p[2])-base:elev().groundHeight+.2);}; }
   const poly=(ta,tb,ya,yb,d,col,opt)=>addPoly([P(ta,ya(ta),d),P(tb,ya(tb),d),P(tb,yb(tb),d),P(ta,yb(ta),d)],col,opt.stroke||'#364152',opt.line||1,opt.alpha??1);
   const a0=t0+.04,a1=t1-.04,flat=v=>()=>v;
+  if(info.shape==='gable'){ // przeszklenie szczytu: górna krawędź pod połacią (na ścianie szczytowej aż do kalenicy), słupki co ok. 1,2 m, rygiel na 2,3 m
+    const yt=t=>{const p=P(t,0,0);return Math.max(y0+2.1,roofY(p[0],p[2])-.18)},n=Math.max(1,Math.round((a1-a0)/.25)),dt=(a1-a0)/n,gl=q.type==='hst'?'#8fcbe0':'#9cc8e7',dark='#2f343a';
+    for(let i=0;i<n;i++){const ta=a0+i*dt,tb=ta+dt;addPoly([P(ta,y0,.03),P(tb,y0,.03),P(tb,yt(tb),.03),P(ta,yt(ta),.03)],gl,gl,0,.88)}
+    const m=Math.max(1,Math.round((a1-a0)/1.2));for(let i=0;i<=m;i++){const t=a0+(a1-a0)*i/m;addPoly([P(t-.03,y0,.04),P(t+.03,y0,.04),P(t+.03,yt(t),.04),P(t-.03,yt(t),.04)],dark,dark,0,1)}
+    addPoly([P(a0,y0+2.3,.045),P(a1,y0+2.3,.045),P(a1,y0+2.36,.045),P(a0,y0+2.36,.045)],dark,dark,0,1);
+    for(let i=0;i<n;i++){const ta=a0+i*dt,tb=ta+dt;addPoly([P(ta,yt(ta)-.05,.04),P(tb,yt(tb)-.05,.04),P(tb,yt(tb)+.02,.04),P(ta,yt(ta)+.02,.04)],dark,dark,0,1)}
+    addPoly([P(a0,y0,.04),P(a1,y0,.04),P(a1,y0+.06,.04),P(a0,y0+.06,.04)],dark,dark,0,1); return; }
   poly(a0,a1,flat(y0),top,.015,frame,{stroke:fr,line:1});                                           // rama
   if(q.type==='door'){ const leaf='#8a6a4a',yt=t=>top(t)-fw;
     if(info.glassTop){ const gy=y0+2.05; poly(a0+fw,a1-fw,flat(y0),flat(Math.min(gy,y0+info.height-.25)),.03,leaf,{stroke:'#5b4330'}); poly(a0+fw,a1-fw,flat(Math.min(gy,y0+info.height-.25)+.05),yt,.03,glassCol,{stroke:fr,alpha:.85}); return; }

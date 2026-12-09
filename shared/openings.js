@@ -11,6 +11,7 @@
       sloped:{name:'Ścięte pod skos dachu',sill:.9,height:2.4,shape:'sloped'},
       slopedLow:{name:'Ścięte niskie (pod skosem, nisko)',sill:.3,height:1.4,shape:'sloped'},
       slopedFull:{name:'Ścięte do podłogi (od podłogi pod skos)',sill:0,height:3.5,shape:'sloped'},
+      gable:{name:'Przeszklenie szczytu (do dachu)',sill:0,height:3.6,shape:'gable'},
       knee:{name:'Niskie w ściance kolankowej',sill:.2,height:.6},
       roof:{name:'Dachowe (połaciowe)',sill:.5,height:1.2,shape:'roof'} // sill = odległość od okapu wzdłuż połaci, height = długość okna wzdłuż połaci
     },
@@ -25,7 +26,8 @@
     },
     hst:{
       hst:{name:'HST – przesuwne tarasowe',sill:0,height:2.35},
-      fixedLow:{name:'Przeszklenie do podłogi',sill:0,height:2.5}
+      fixedLow:{name:'Przeszklenie do podłogi',sill:0,height:2.5},
+      gable:{name:'Przeszklenie szczytu (do dachu)',sill:0,height:3.6,shape:'gable'}
     }
   };
   const DEFAULT={window:'standard',door:'single',hst:'hst'};
@@ -58,7 +60,7 @@
   const blindOf=(project,info)=>{const k=info?.blind||project?.solarSettings?.blinds||'none';return BLIND_LOOK[k]?{kind:k,...BLIND_LOOK[k]}:null};
   // ceny orientacyjne (z montażem): okno zł/m² × mnożnik wariantu (nietypowy kształt = robione na wymiar), okno dachowe za sztukę, osłony zł/m² z minimum za sztukę
   const PRICE={window:1300,hst:3000,roof:3800,minWin:900};
-  const VPRICE={window:{standard:1,low:1.05,balcony:1.15,transom:1.15,sloped:1.6,slopedLow:1.6,slopedFull:1.7,knee:1.2},hst:{hst:1,fixedLow:.7}};
+  const VPRICE={window:{standard:1,low:1.05,balcony:1.15,transom:1.15,sloped:1.6,slopedLow:1.6,slopedFull:1.7,knee:1.2,gable:1.6},hst:{hst:1,fixedLow:.7,gable:.9}};
   const BLIND_PRICE={curtain:[150,300],internal:[250,350],awning:[900,1500],screen:[1100,1600],external:[800,1200],venetian:[1300,2000]};
   const ROOF_BLIND_PRICE={curtain:300,internal:550,awning:900,screen:1100,external:2200,venetian:2200};
   function price(project,info,area,base){if(base!=='window'&&base!=='hst')return null;const roof=base==='window'&&info.shape==='roof',k=VPRICE[base]?.[info.variant]??1;

@@ -303,6 +303,9 @@ function drawRoofEditor(){const card=$('roofEd');if(!project||settings.roofShape
     +(p.level==='custom'?'<label>Wysokość okapu [m]</label><input type="number" data-f="eave" min="1.5" max="15" step="0.1" value="'+(+p.eave||HouserModel.geometry(settings,9).eave).toFixed(2)+'">':'')
     +(t==='flat'?'':'<label>Kąt dachu [°]</label><input type="number" data-f="pitch" min="5" max="60" step="1" value="'+(+p.pitch||settings.roofPitch)+'">')
     +'<label style="display:flex;gap:6px;align-items:center;color:var(--hs-text)"><input type="checkbox" data-f="eaves"'+(p.eaves!==false?' checked':'')+'> '+(t==='flat'?'okap (bez – biała obwódka / attyka)':'okapy (wysunięcie dachu)')+'</label>'
+    +(t==='flat'?'':'<label style="display:flex;gap:6px;align-items:center;color:var(--hs-text)"><input type="checkbox" data-f="frame"'+(p.frame?' checked':'')+'> biała rama (grube białe krawędzie, dach wysunięty przed szczyt)</label>')
+    +'<label>Elewacja pod tą częścią</label><select data-f="wall">'+opt([['','jak cały dom'],['white','biała (tynk)'],['graphite','grafitowa'],['wood','drewno (deski)']],p.wall||'')+'</select>'
+    +(t==='flat'||t==='hip'?'':'<label>Szczyt (trójkąt ściany szczytowej)</label><select data-f="gableFinish">'+opt([['','jak elewacja'],['wood','drewniane deski pionowe']],p.gableFinish||'')+'</select>')
     +'<div class="row" style="margin-top:10px"><button class="hs-btn" data-a="del">Usuń część</button></div>';
 }
 function rpCellAt(e){const svg=$('roofPlan'),pt=svg.createSVGPoint();pt.x=e.clientX;pt.y=e.clientY;const q=pt.matrixTransform(svg.getScreenCTM().inverse()),k=+svg.dataset.k,g=grid(),x=Math.floor(q.x/k),y=Math.floor(q.y/k);return x<0||y<0||x>=g.width||y>=g.height?null:[x,y]}
@@ -320,7 +323,7 @@ document.addEventListener('click',e=>{const b=e.target.closest?.('#rpParts butto
   if(b.dataset.a==='auto'){if(!confirm('Zastąpić części dachu propozycją automatu?'))return;project.roof.parts=rpFromAuto();rpSel=null;rpSave();return}
   if(b.dataset.a==='del'){if(!confirm('Usunąć tę część dachu?'))return;project.roof.parts=parts.filter(p=>p.id!==rpSel);rpSel=null;rpSave();return}});
 document.addEventListener('change',e=>{const el=e.target.closest?.('#rpForm [data-f]');if(!el||!project)return;const p=rpParts().find(q=>q.id===rpSel);if(!p)return;const f=el.dataset.f;
-  p[f]=f==='eaves'?el.checked:f==='step'?Math.max(.2,Math.min(2.5,(+el.value||80)/100)):['pitch','eave'].includes(f)?+el.value:el.value;rpSave()});
+  p[f]=f==='eaves'||f==='frame'?el.checked:f==='step'?Math.max(.2,Math.min(2.5,(+el.value||80)/100)):['pitch','eave'].includes(f)?+el.value:el.value;rpSave()});
 function drawWings(){const card=$('wingsCard'),svg=$('wingsSvg');if(!project){card.hidden=true;return}if(settings.roofShape==='manual'){card.hidden=true;return}
   const P={...project,elevationSettings:{...(project.elevationSettings||{}),...settings}},W=HouserModel.roofWings(P);if(W.length<2){card.hidden=true;return}card.hidden=false;
   const g=grid(),c=g.cellMeters,S=Math.min(26,700/Math.max(g.width,g.height)),st=project.state?.ground||[],fl=Array.isArray(st[0])?st.flat():st,defs=Object.fromEntries((project.definitionSnapshot?.floors?.ground?.rooms||[]).map(r=>[r.id,r]));
