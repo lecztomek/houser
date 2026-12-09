@@ -52,5 +52,12 @@
   "file": "stodola-mini-2a-g2.json",
   "name": "Stodoła Mini 2A G2 Plus",
   "desc": "Wzorowana na projekcie Stodoła Mini 2A G2 Plus: 9 × 19,3 m, dach 40°, dwa pokoje i łazienka na parterze, salon z antresolą i przeszkleniem na taras od zachodu, garaż dwustanowiskowy w bryle, na poddaszu 2 pokoje, łazienka i pralnia, okna dachowe nad antresolą."
+ },
+ {
+  "id": "pmbialydoml01x",
+  "file": "bialy-dom-l.json",
+  "name": "Biały dom L",
+  "desc": "Parterowy w kształcie L, ok. 194 m²: biała stodoła z białą ramą dachu (40°, bez okapów) i przeszklonym szczytem salonu od ogrodu + grafitowe skrzydło z dachem płaskim (garaż, wejście, sypialnia główna z łazienką), 3 sypialnie, taras od południa.",
+  "cover": "covers/bialy-dom-l.jpg"
  }
 ]

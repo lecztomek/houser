@@ -1,4 +1,35 @@
 {
+ "bialy-dom-l.json": {
+  "overall": 7.9,
+  "cost": 1095226,
+  "Qh": 9726,
+  "bills": 4577,
+  "area": 168.5,
+  "mods": {
+   "Przepisy": 9.5,
+   "Codzienność": 8.6,
+   "Schowki i szafy": 8.7,
+   "Akustyka": 4.6,
+   "Nasłonecznienie": 2.9,
+   "Energia": 5.9,
+   "Ocieplenie i elewacja": 7.6,
+   "Wygląd": 8.2,
+   "Balkony": null,
+   "Hydraulika": 8.8,
+   "Ogrzewanie": null,
+   "Konstrukcja": 9.1,
+   "Konstrukcja dachu": 10,
+   "Garaż": 8,
+   "Fundamenty": null,
+   "Działka": null,
+   "Oświetlenie": null,
+   "Wyposażenie": 6.1,
+   "Elektryka": 9.3,
+   "Fotowoltaika": 8.8,
+   "Wentylacja": 10,
+   "Rekuperacja": 10
+  }
+ },
  "dom-energooszczedny.json": {
   "overall": 8.9,
   "cost": 723478,

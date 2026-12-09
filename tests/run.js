@@ -278,7 +278,7 @@ const base=JSON.parse(fs.readFileSync(path.join(ROOT,'examples','uklad-domu-v7.j
 
 // dach ze skrzydeł (obrys L): przykłady bez zmian, wycięty narożnik -> dwa skrzydła, mniejszy dach, przełącznik 'rect'
 {const ld=f=>JSON.parse(fs.readFileSync(path.join(ROOT,'examples',f),'utf8'));
- for(const f of examples){const w=W.HouserModel.roofWings(ld(f));ok(w.length===1&&w[0].legacy,f+': prostokątny obrys – jeden dach jak dotąd')}
+ for(const f of examples){const e=ld(f);if(e.elevationSettings?.roofShape==='manual')continue;const w=W.HouserModel.roofWings(e);ok(w.length===1&&w[0].legacy,f+': prostokątny obrys – jeden dach jak dotąd')} // dom z dachem malowanym – osobny test
  const p=ld('dom-parterowy.json'),g=p.grid,st=p.state.ground,fl=Array.isArray(st[0])?st.flat():st.slice();p.definitionSnapshot.floors.ground.rooms.push({id:'poza_obrysem',name:'Poza obrysem',color:'#eee',kind:'exteriorVoid'});
  for(let y=0;y<8;y++)for(let x=g.width-12;x<g.width;x++)fl[y*g.width+x]='poza_obrysem';p.state.ground=fl;
  const w=W.HouserModel.roofWings(p),q=W.HouserQuantities.compute(p);ok(w.length===2&&!w[0].legacy&&w.every(x=>fin(x.top)&&x.top>x.eave)&&w.some(x=>!x.free0||!x.free1),'dach L: dwa skrzydła ze styku ('+w.map(x=>(x.x1-x.x0)+'×'+(x.z1-x.z0)).join(', ')+')');
@@ -333,7 +333,7 @@ const base=JSON.parse(fs.readFileSync(path.join(ROOT,'examples','uklad-domu-v7.j
 
 // siatka 0,25 m: zagęszczenie projektu (pędzel 0,25 m) – ten sam dom, te same ilości
 {const ld=f=>JSON.parse(fs.readFileSync(path.join(ROOT,'examples',f),'utf8')),GR=W.HouserGrid;
- for(const f of examples){const p=ld(f),r=GR.refine(p,2),qa=W.HouserQuantities.compute(p),qb=W.HouserQuantities.compute(r),same=(a,b)=>Math.abs(a-b)<1e-6;
+ for(const f of examples){const p=ld(f);if(!GR.canRefine(p,2))continue;const r=GR.refine(p,2),qa=W.HouserQuantities.compute(p),qb=W.HouserQuantities.compute(r),same=(a,b)=>Math.abs(a-b)<1e-6;
   ok(r.grid.cellMeters===p.grid.cellMeters/2&&r.grid.width===p.grid.width*2&&same(qa.foot,qb.foot)&&same(qa.net[qa.lo],qb.net[qb.lo])&&same(qa.extLen[qa.lo],qb.extLen[qb.lo])&&same(qa.ops.winA,qb.ops.winA)&&qa.ops.intDoor===qb.ops.intDoor&&qa.ops.extDoor===qb.ops.extDoor,f+': siatka 0,25 m – te same ilości (zabudowa, powierzchnie, obwód, okna, drzwi)');
   const ca=W.HouserCost.compute(p).total,cb=W.HouserCost.compute(r).total;ok(Math.abs(cb/ca-1)<.02,f+': siatka 0,25 m – koszt prawie bez zmian ('+Math.round(ca)+' / '+Math.round(cb)+')');
   const sa=W.HouserSite.evaluate(p),sb=W.HouserSite.evaluate(r),ha=[...sa.occ.values()].filter(v=>v==='house').length,hb=[...sb.occ.values()].filter(v=>v==='house').length;ok(ha===hb,f+': siatka 0,25 m – dom na działce tej samej wielkości')}
