@@ -59,10 +59,10 @@
 
   // ---------- genom
   function randomGenome(P,R){const g={tpl:Math.floor(R()*P.templates.length),D:R(),hT:R(),fk:R(),jit:[.6+R()*.9,.6+R()*.9],mirror:R()<.5,lr:R(),la:R()<.5,gD:R()<.5,
-    zone:{},ord:{},fl:{},pk:{},tr:{ground0:R(),ground1:R(),upper0:R(),upper1:R()},st:R(),se:R()<.5,sd:R()<.5,stk:R()};for(const r of P.rooms){g.zone[r.id]=R();g.ord[r.id]=R();g.fl[r.id]=R();g.pk[r.id]=R()}return g}
+    zone:{},ord:{},fl:{},pk:{},tr:{ground0:R(),ground1:R(),upper0:R(),upper1:R()},st:R(),se:R()<.5,sd:R()<.5,stk:R(),lw:R()};for(const r of P.rooms){g.zone[r.id]=R();g.ord[r.id]=R();g.fl[r.id]=R();g.pk[r.id]=R()}return g}
   function mutate(g,P,R,rate){const m=JSON.parse(JSON.stringify(g)),p=rate||.18,J=(v,s)=>Math.max(0,Math.min(.9999,v+(R()-.5)*s));
     if(R()<p*.4)m.tpl=Math.floor(R()*P.templates.length);if(R()<p)m.D=J(m.D,.4);if(R()<p)m.hT=R();if(R()<p)m.fk=J(m.fk,.3);if(R()<p)m.jit=m.jit.map(v=>Math.max(.45,Math.min(2.2,v*(1+(R()-.5)*.5))));
-    if(R()<p*.5)m.mirror=!m.mirror;if(R()<p)m.lr=J(m.lr,.5);if(R()<p*.5)m.la=!m.la;if(R()<p*.5)m.gD=!m.gD;if(R()<p)m.st=J(m.st,.5);if(R()<p*.5)m.se=!m.se;if(R()<p*.5)m.sd=!m.sd;if(R()<p)m.stk=R();m.tr=m.tr||{};for(const k of ['ground0','ground1','upper0','upper1'])if(R()<p)m.tr[k]=R();
+    if(R()<p*.5)m.mirror=!m.mirror;if(R()<p)m.lr=J(m.lr,.5);if(R()<p*.5)m.la=!m.la;if(R()<p*.5)m.gD=!m.gD;if(R()<p)m.st=J(m.st,.5);if(R()<p*.5)m.se=!m.se;if(R()<p*.5)m.sd=!m.sd;if(R()<p)m.stk=R();if(R()<p)m.lw=R();m.tr=m.tr||{};for(const k of ['ground0','ground1','upper0','upper1'])if(R()<p)m.tr[k]=R();
     for(const r of P.rooms){if(R()<p)m.zone[r.id]=R();if(R()<p)m.ord[r.id]=J(m.ord[r.id],.6);if(R()<p*.5)m.fl[r.id]=R();if(R()<p)m.pk[r.id]=R()}
     // zamiana miejscami dwóch pomieszczeń
     if(R()<p*1.5){const ids=P.rooms.map(r=>r.id),a=ids[Math.floor(R()*ids.length)],b=ids[Math.floor(R()*ids.length)];[m.ord[a],m.ord[b]]=[m.ord[b],m.ord[a]];[m.zone[a],m.zone[b]]=[m.zone[b],m.zone[a]]}
@@ -84,8 +84,18 @@
     const dR=barn?[13,17]:one?[18,28]:[16,24],Dmain=Math.round(dR[0]+g.D*(dR[1]-dR[0])),fk=.9+g.fk*.18;
     const areaOf=(f,b)=>leaves[f][blocks.indexOf(b)].reduce((s,L)=>s+inLeaf(f,L.id).reduce((a,r)=>a+r.area,0),0),attic=P.A.storeys==='attic';
     for(const b of blocks){if(b.blk==='gar'){b.w=P.cars===1?8:13;continue}
+      // prawdziwe L: skrzydło nocne (z korytarzem) biegnie wzdłuż, ma głębokość 8–10 m; dzienne – w poprzek, szerokie 7–9 m i dłuższe (wystaje = noga L)
+      if(tp.L===true){const dem=Math.max(...floors.map(f=>areaOf(f,b)*(f===UP&&attic?1.12:1)))*fk/C2;
+        if(b.hall){b.h=(one?16:18)+Math.round(g.lr*4);b.w=Math.max(14,Math.round(dem/Math.max(4,b.h-hT)))}
+        else{b.w=14+Math.round((g.lw??.5)*4);b.h=Math.max(b.w,Math.round(dem/b.w))}continue}
       b.h=Dmain;if(b.blk==='night'&&tp.L&&(tp.L===true||g.lr>.6)){const k=.55+(tp.L===true?g.lr:(g.lr-.6)/.4)*.3;b.h=Math.max(14,Math.round(Dmain*k))}
-      const dem=Math.max(...floors.map(f=>areaOf(f,b)*(f===UP&&attic?1.12:1)))*fk/C2,eff=b.h-(b.hall?hT:0);b.w=Math.max(6,Math.round(dem/Math.max(4,eff)))}
+      const dem=Math.max(...floors.map(f=>areaOf(f,b)*(f===UP&&attic?1.12:1)))*fk/C2,eff=b.h-(b.hall?hT:0);b.w=Math.max(6,Math.round(dem/Math.max(4,eff)));
+      // skrzydło nie może być kiszką: min. 6,5 m szerokości (13 kratek); gdy za wąskie – szersze i krótsze (krótsze skrzydło = noga L)
+      const MINLEG=13+Math.round((g.lw??.5)*4);if(tp.blocks.length>1&&b.w<MINLEG){b.w=MINLEG;b.h=Math.max(MINLEG,Math.min(b.h,Math.round(dem/MINLEG)+(b.hall?hT:0)))}}
+    // L: skrzydła różnej długości (min. 3 m różnicy), metraż bez zmian
+    if(tp.L===true){const hb=blocks.find(b=>b.hall),db=blocks.find(b=>b.blk!=='gar'&&!b.hall);if(hb&&db&&Math.abs(db.h-hb.h)<6){const A0=db.w*db.h;
+      // ten sam metraż, inne proporcje: dłuższa i węższa (min. 6 m) albo krótsza i szersza noga
+      if(db.h>=hb.h||A0/(hb.h+6)>=12){db.h=hb.h+6;db.w=Math.max(12,Math.round(A0/db.h))}else{db.h=Math.max(12,hb.h-6);db.w=Math.round(A0/db.h)}}}
     const mainH=Math.max(...blocks.filter(b=>b.blk!=='gar').map(b=>b.h));
     for(const b of blocks)if(b.blk==='gar'){const need=areaOf(LO,b)/C2,short=!(P.A.shape==='rect'||barn)&&g.gD;b.h=short?Math.min(mainH,Math.max(12,Math.ceil(need/b.w))):mainH}
     if(blocks.some(b=>!(b.w>0&&b.h>0)))return null;
@@ -115,6 +125,7 @@
       if(hallL&&hr)paintHall(g,grid[f],W,hr,inLeaf(f,hallL.id),hallL.hall,warn)}
     for(const f of floors)fillGaps(grid[f],W,H);
     const stairs=one?null:placeStairs(P,g,grid,W,H,leafRect);
+    for(const b of blocks){b.salon=false;for(let y=b.y;y<b.y+b.h&&!b.salon;y++)for(let x=b.x;x<b.x+b.w;x++)if(grid[LO][y*W+x]==='salon'){b.salon=true;break}}
     const lay={W,H,grid,blocks,rooms,tp:tp.id,tpName:tp.name,stairs,warn,hT,g,leafRect,leaves,assign};
     lay.openings=openingsFor(P,lay);return lay}
   // piętro na zatwierdzonym parterze: parter bez zmian, piętro malowane od nowa w tych samych pasach (ściany nad ścianami),
@@ -186,6 +197,9 @@
       for(let y=0;y<H;y++)for(let x=0;x<W;x++){let ok=true;for(const [dx,dy] of F.lower){const cx=x+dx,cy=y+dy;if(cx<0||cy<0||cx>=W||cy>=H||!lowOk.includes(grid[LO][cy*W+cx])){ok=false;break}}if(!ok)continue;
         for(const [dx,dy] of F.upper){const cx=x+dx,cy=y+dy;if(!upOk.includes(grid[UP][cy*W+cx])){ok=false;break}}if(ok)cand.push({x,y,rot,F})}}
     let fitLow=true;if(!cand.length)for(const rot of [0,90,180,270]){const F=stairFoot(type,rot);if(!F)continue;for(let y=0;y<H;y++)for(let x=0;x<W;x++){let ok=true;for(const [dx,dy] of F.lower){const cx=x+dx,cy=y+dy;if(cx<0||cy<0||cx>=W||cy>=H||!lowOk.includes(grid[LO][cy*W+cx])){ok=false;break}}if(ok&&F.upper.every(([dx,dy])=>{const cx=x+dx,cy=y+dy;return cx>=0&&cy>=0&&cx<W&&cy<H&&grid[UP][cy*W+cx]!==OUT}))cand.push({x,y,rot,F,loose:true})}}
+    // schody stoją przy ścianie (nie na środku pokoju): ocena = ile kratek biegu przylega do ściany; wybór spośród najlepszych
+    for(const c of cand){let n=0;for(const [dx,dy] of c.F.lower){const cx=c.x+dx,cy=c.y+dy,v=grid[LO][cy*W+cx];for(const [ex,ey] of [[1,0],[-1,0],[0,1],[0,-1]]){const nx=cx+ex,ny=cy+ey,u=nx<0||ny<0||nx>=W||ny>=H?OUT:grid[LO][ny*W+nx];if(u!==v){n++;break}}}c.wall=n/c.F.lower.length}
+    if(cand.length){const best=Math.max(...cand.map(c=>c.wall));const keep=cand.filter(c=>c.wall>=best-.05&&c.wall>=.45);if(keep.length)cand.splice(0,cand.length,...keep)}
     let pick,fit=true;if(cand.length){pick=cand[Math.min(cand.length-1,Math.floor(g.st*cand.length))];if(pick.loose)fit=false}else fitLow=false;
     if(!pick){fit=false;const F=stairFoot(type,0)||{d:{width:.9,risers:16,tread:.27},lower:[],upper:[]},hr=Object.entries(leafRect).find(([k])=>k.startsWith(LO+':')&&/H$/.test(k))?.[1]||{x:0,y:0};pick={x:hr.x,y:hr.y,rot:0,F}}
     const F=pick.F,st={id:'st1',type,rot:pick.rot,width:F.d.width,risers:F.d.risers,tread:F.d.tread,turn:'left',x:pick.x,y:pick.y,under:A.stairsUnder==='closed'?'closed':'open'};
@@ -232,7 +246,7 @@
       const ws=P.A.winStyle||'classic',roofFlat=P.A.roofStyle==='flat';
       // ściana szczytowa: krótszy bok bloku (kalenica wzdłuż dłuższego); skrzydło z dachem płaskim nie ma szczytów
       const blockAt=(x,y)=>lay.blocks.find(b=>x>=b.x&&x<b.x+b.w&&y>=b.y&&y<b.y+b.h),flatBlk=b=>roofFlat||(!!b&&P.A.wingRoof==='flat'&&b.wing);
-      const gableRun=run=>{const e=run[Math.floor(run.length/2)],b=blockAt(e.x,e.y);if(!b||flatBlk(b))return false;return b.w>=b.h?(e.side==='left'||e.side==='right'):(e.side==='top'||e.side==='bottom')};
+      const ridgeX=b=>P.A.roofStyle==='barn'&&b.salon?false:b.w>=b.h,gableRun=run=>{const e=run[Math.floor(run.length/2)],b=blockAt(e.x,e.y);if(!b||flatBlk(b))return false;return ridgeX(b)?(e.side==='left'||e.side==='right'):(e.side==='top'||e.side==='bottom')};
       for(const id of ids){const r=room(id),st=S.rooms[id];if(!r||!st||id==='pustka'||id==='schody')continue;const t=tOf(r);if(!t.hab&&!t.win)continue;
         let need=Math.max(2,Math.ceil((t.hab?st.area/8/1.4:(t.win||.3)*2)/C));const ground=f===LO;
         if(t.hst){const r0=E.outside(id,'bottom').find(x=>x.length>=4);if(r0){const gb=ground&&ws==='barn'&&gableRun(r0),k=ws==='glass'?.75:gb?.62:.55,n=Math.min(r0.length-2,Math.max(4,Math.round(r0.length*k)));
@@ -320,8 +334,8 @@
       const fn=CHECKS[c.type];let r={g:1,d:''};try{r=fn?fn(X,c):{g:1,d:'nieznany typ'}}catch(e){r={g:0,d:'błąd: '+e.message}}
       res.push({c:c0,floor:c.floor,ok:r.g>=.999,g:r.g,detail:r.d||'',w:(SEV_W[c.severity]||4)*(aux?.35:1),aux})}
     // pomieszczenie, którego nie udało się umieścić – zawsze duża kara
-    let pen=res.reduce((a,x)=>a+(x.ok?0:x.w*(x.c.severity==='hard'?.5+.5*(1-x.g):1-x.g)),0);const missing=lay.rooms.filter(r=>!ST[r.f]?.rooms[r.id]);pen+=missing.length*15;if(lay.warn.includes('hall-short'))pen+=4;
-    const main=res.filter(x=>!x.aux),hard=main.filter(x=>x.c.severity==='hard'),score=Math.round(Math.max(0,10-pen/6)*10)/10;
+    let pen=res.reduce((a,x)=>a+(x.ok?0:x.w*(x.c.severity==='hard'?.5+.5*(1-x.g):1-x.g)),0);const missing=lay.rooms.filter(r=>!ST[r.f]?.rooms[r.id]);pen+=missing.length*15;if(lay.stairs&&lay.stairs.fitLow===false)pen+=40;if(lay.warn.includes('hall-short'))pen+=4;
+    const main=res.filter(x=>!x.aux),hard=main.filter(x=>x.c.severity==='hard'),auxPen=res.filter(x=>x.aux&&!x.ok).reduce((a,x)=>a+x.w*(x.c.severity==='hard'?.5+.5*(1-x.g):1-x.g),0),score=Math.round(Math.max(0,10-(pen-auxPen)/6)*10)/10; // ocena bez przymiarki piętra
     return {pen,res,score,missing,hardOk:hard.filter(x=>x.ok).length,hardN:hard.length,okN:main.filter(x=>x.ok).length,n:main.length,stats:ST}}
 
   // ---------- algorytm genetyczny (losowe ziarno = za każdym razem inne domy)
@@ -381,10 +395,10 @@
     const lowSet=new Set(one?[]:(lay.low||[]));
     let roof=null;if(one||lay.low){const rect=b=>{const ps=[TR.p(b.x,b.y),TR.p(b.x+b.w-1,b.y+b.h-1)];return {x0:Math.min(ps[0][0],ps[1][0]),y0:Math.min(ps[0][1],ps[1][1]),x1:Math.max(ps[0][0],ps[1][0]),y1:Math.max(ps[0][1],ps[1][1])}};
       const groups=[];for(const b of lay.blocks){const bi=lay.blocks.indexOf(b),lowB=lowSet.has(bi),wingB=one?b.wing:lowB,flat=RS==='flat'||(wingB&&A.wingRoof==='flat'),r=rect(b),g=groups.find(g=>g.flat===flat&&!flat&&g.low===lowB&&((g.r.y0===r.y0&&g.r.y1===r.y1&&(g.r.x1+1===r.x0||r.x1+1===g.r.x0))||(g.r.x0===r.x0&&g.r.x1===r.x1&&(g.r.y1+1===r.y0||r.y1+1===g.r.y0))));
-        if(g){g.r={x0:Math.min(g.r.x0,r.x0),y0:Math.min(g.r.y0,r.y0),x1:Math.max(g.r.x1,r.x1),y1:Math.max(g.r.y1,r.y1)};g.wing=g.wing&&wingB}else groups.push({flat,r,wing:wingB,low:lowB})}
+        if(g){g.r={x0:Math.min(g.r.x0,r.x0),y0:Math.min(g.r.y0,r.y0),x1:Math.max(g.r.x1,r.x1),y1:Math.max(g.r.y1,r.y1)};g.wing=g.wing&&wingB;g.salon=g.salon||b.salon}else groups.push({flat,r,wing:wingB,low:lowB,salon:!!b.salon})}
       groups.sort((p,q)=>(p.flat-q.flat)||((p.low?1:0)-(q.low?1:0))||((q.r.x1-q.r.x0+1)*(q.r.y1-q.r.y0+1)-(p.r.x1-p.r.x0+1)*(p.r.y1-p.r.y0+1)));
       const parts=groups.map((g,i)=>{const cells=[];for(let y=g.r.y0;y<=g.r.y1;y++)for(let x=g.r.x0;x<=g.r.x1;x++)if(state[LO][y*TR.W+x]&&state[LO][y*TR.W+x]!==OUT)cells.push([x,y]);
-        const w=g.r.x1-g.r.x0+1,h=g.r.y1-g.r.y0+1,o={id:'d'+(i+1),name:g.flat?(g.wing?'Skrzydło – dach płaski':'Dach płaski'):(i===0?'Dom – dach dwuspadowy':'Skrzydło – dach dwuspadowy'),cells,type:g.flat?'flat':'gable',ridge:w>=h?'east-west':'north-south',level:g.low&&!one?'low':'top',pitch:g.flat?3:barn?40:35};
+        const w=g.r.x1-g.r.x0+1,h=g.r.y1-g.r.y0+1,o={id:'d'+(i+1),name:g.flat?(g.wing?'Skrzydło – dach płaski':'Dach płaski'):(i===0?'Dom – dach dwuspadowy':'Skrzydło – dach dwuspadowy'),cells,type:g.flat?'flat':'gable',ridge:barn&&g.salon?(A.garden==='N'||A.garden==='S'?'north-south':'east-west'):(w>=h?'east-west':'north-south'),level:g.low&&!one?'low':'top',pitch:g.flat?3:barn?40:35};
         if(barn||RS==='flat'){o.eaves=false;o.frame=true}if(barn)o.wall=g.flat?'graphite':'white';if(RS==='flat')o.wall=g.wing?'graphite':'white';return o}).filter(o=>o.cells.length);
       if(parts.length){roof={parts};elev.roofShape='manual'}}
     // taras od ogrodu przed salonem (metry, układ projektu)
