@@ -11,7 +11,6 @@
   // disable – widać, ale nie da się wybrać (why – dlaczego), force – ustawione na stałe (why – przez co).
   // configure() stosuje je do skutku: zablokowana albo ukryta odpowiedź wypada, wymuszona się ustawia.
   const CONFIG=[
-    {when:a=>a.storeys!=='1',disable:['shape:L'],why:'kształt L – tylko dom parterowy'},
     {when:a=>a.storeys==='attic',disable:['roofStyle:flat'],why:'poddasze potrzebuje dachu skośnego'},
     {when:a=>a.roofStyle==='flat',disable:['winStyle:barn'],why:'przeszklony szczyt potrzebuje dachu dwuspadowego'},
     {when:a=>a.roofStyle==='flat',hide:['wingRoof'],force:{wingRoof:'flat'},why:'dach płaski – skrzydło też płaskie'},

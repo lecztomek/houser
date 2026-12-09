@@ -24,7 +24,7 @@
     if(o.areaMin&&o.areaMax&&o.areaMin>o.areaMax)[o.areaMin,o.areaMax]=[o.areaMax,o.areaMin];o.area=o.areaMin&&o.areaMax?(o.areaMin+o.areaMax)/2:o.areaMin?o.areaMin*1.05:o.areaMax?o.areaMax*.95:0;
     o.salonMin=Math.max(0,+o.salonMin||0);o.masterMin=Math.max(0,+o.masterMin||0);if(!Array.isArray(o.rules))o.rules=[];if(!Array.isArray(o.prefs))o.prefs=[];
     // zabezpieczenie silnika (zwykle załatwia to już kreator): L tylko parterowy, antresola tylko z poddaszem / piętrem
-    if(o.shape==='L'&&o.storeys!=='1')o.shape='any';if(o.storeys==='1'&&Array.isArray(o.extras))o.extras=o.extras.filter(x=>x!=='mezz');
+    if(o.storeys==='1'&&Array.isArray(o.extras))o.extras=o.extras.filter(x=>x!=='mezz');
     for(const q of RU.QUESTIONS)if((q.type==='choice'||q.type==='cards')&&!q.options.some(([v])=>String(v)===String(o[q.id])))o[q.id]=q.def;
     o.garage=String(o.garage);if(!Array.isArray(o.extras))o.extras=[];return o}
   // ---------- program: pomieszczenia i warunki z reguł
@@ -49,6 +49,8 @@
   // ---------- schematy (drzewa podziału na bloki i pasy)
   function templates(P){const {A}=P,L=[],one=P.one,rect=A.shape==='rect'||A.shape==='barn',Ls=A.shape==='L';
     if(!Ls)L.push({id:'pasy',name:'Trzy pasy z korytarzem',blocks:[{blk:'*',hall:true}]});
+    // dom z piętrem: L / dowolny – skrzydło dzienne może zostać parterowe (etap pośredni: która część ma piętro)
+    if(!one&&(Ls||A.shape==='any'))L.push({id:'dzien-noc',name:Ls?'L: skrzydło dzienne i nocne':'Strefa dzienna | nocna',blocks:[{blk:'day'},{blk:'night',hall:true}],L:Ls?true:'gene'});
     if(one&&A.shape!=='barn')L.push({id:'dzien-noc',name:Ls?'L: skrzydło dzienne i nocne':'Strefa dzienna | nocna',blocks:[{blk:'day'},{blk:'night',hall:true}],L:Ls?true:(rect?false:'gene')});
     return L}
   function blockLeaves(b,f){if(b.blk==='gar')return [{id:'G',cls:'gar',blk:'gar'}];
@@ -74,7 +76,8 @@
     const leaves={};for(const f of floors)leaves[f]=blocks.map(b=>blockLeaves(b,f));
     const assign={};
     for(const r of rooms){const t=T[r.type],zones=r.zones||t.zones||[],blk=r.blk||t.blk||'any';
-      const cand=leaves[r.f].flat().filter(L=>zones.includes(L.cls)&&(L.blk==='gar'?zones.includes('gar'):(L.blk==='*'||blk==='any'||L.blk===blk)));
+      // dom z piętrem: podział dzień / noc dotyczy góry – na parterze pomieszczenia mogą stać w obu skrzydłach
+      const cand=leaves[r.f].flat().filter(L=>zones.includes(L.cls)&&(L.blk==='gar'?zones.includes('gar'):(L.blk==='*'||blk==='any'||L.blk===blk||(!one&&r.f===LO))));
       if(cand.length)assign[r.id]=cand[Math.floor(g.zone[r.id]*cand.length)].id}
     const inLeaf=(f,id)=>rooms.filter(r=>r.f===f&&assign[r.id]===id).sort((a,b)=>g.ord[a.id]-g.ord[b.id]);
     const hT=one?3+Math.round(g.hT*2):4+Math.round(g.hT*3),barn=P.A.shape==='barn';
@@ -116,13 +119,17 @@
     lay.openings=openingsFor(P,lay);return lay}
   // piętro na zatwierdzonym parterze: parter bez zmian, piętro malowane od nowa w tych samych pasach (ściany nad ścianami),
   // geny pomieszczeń piętra z g; schody i otwór w stropie – z parteru
-  function buildUpper(P,base,g){if(!base||P.one)return base;const {W,H,blocks,leafRect,rooms}=base,warn=[];
-    const leaves=blocks.map(b=>blockLeaves(b,UP)),assign={};
+  // low – numery bloków bez piętra (niższa, parterowa część domu); domyślnie: garaż i bloki bez korytarza
+  function defaultLow(base,P){const salonB=(b)=>{for(let y=b.y;y<b.y+b.h;y++)for(let x=b.x;x<b.x+b.w;x++)if(base.grid[LO][y*base.W+x]==='salon')return true;return false};
+    return (base?.blocks||[]).map((b,i)=>b.blk==='gar'||(!blockLeaves(b,UP).some(L=>L.hall)&&!(P&&P.has('pustka')&&salonB(b)))?i:-1).filter(i=>i>=0)}
+  function buildUpper(P,base,g,low){if(!base||P.one)return base;const {W,H,blocks,leafRect,rooms}=base,warn=[];low=new Set(low||defaultLow(base,P));
+    const leaves=blocks.map((b,i)=>low.has(i)?[]:blockLeaves(b,UP)),assign={};
     for(const r of rooms){if(r.f!==UP)continue;const t=T[r.type],zones=r.zones||t.zones||[],blk=r.blk||t.blk||'any';
-      const cand=leaves.flat().filter(L=>zones.includes(L.cls)&&(L.blk==='gar'?zones.includes('gar'):(L.blk==='*'||blk==='any'||L.blk===blk)));if(cand.length)assign[r.id]=cand[Math.floor(g.zone[r.id]*cand.length)].id}
+      let cand=leaves.flat().filter(L=>zones.includes(L.cls)&&(L.blk==='gar'?zones.includes('gar'):(L.blk==='*'||blk==='any'||L.blk===blk)));if(!cand.length)cand=leaves.flat().filter(L=>L.blk!=='gar'&&zones.includes(L.cls));if(cand.length)assign[r.id]=cand[Math.floor(g.zone[r.id]*cand.length)].id}
     const inLeaf=id=>rooms.filter(r=>r.f===UP&&assign[r.id]===id).sort((a,b)=>g.ord[a.id]-g.ord[b.id]);
     const grid={[LO]:base.grid[LO].slice(),[UP]:new Array(W*H).fill(OUT)},arr=grid[UP];
-    for(const b of blocks){if(b.blk==='gar')continue;const Ls=leaves[blocks.indexOf(b)],hallL=Ls.find(L=>L.hall),hr=hallL&&leafRect[UP+':'+hallL.id];
+    for(const b of blocks){if(b.blk==='gar'||low.has(blocks.indexOf(b)))continue;const Ls=leaves[blocks.indexOf(b)],hallL=Ls.find(L=>L.hall),hr=hallL&&leafRect[UP+':'+hallL.id];
+      if(!hallL)for(const L of Ls){const r=leafRect[UP+':'+L.id];if(r)for(let y=r.y;y<r.y+r.h;y++)for(let x=r.x;x<r.x+r.w;x++)arr[y*W+x]=null}
       if(hr)for(let y=hr.y;y<hr.y+hr.h;y++)for(let x=hr.x;x<hr.x+hr.w;x++)arr[y*W+x]=null;
       const mode=k=>{const v=g.tr?.[UP+k]??0;return v<.4?null:v<.7?'front':'garden'};
       for(const L of Ls){if(L.hall)continue;const r=leafRect[UP+':'+L.id];if(!r||r.w<=0||r.h<=0)continue;const rs=inLeaf(L.id);
@@ -131,7 +138,7 @@
       if(hallL&&hr)paintHall(g,arr,W,hr,inLeaf(hallL.id),hallL.hall,warn)}
     fillGaps(arr,W,H);
     let stairs=null;if(base.stairs){const up=base.stairs._cells.upper;stairs={...base.stairs,fit:base.stairs.fitLow!==false&&up.every(([x,y])=>['hol_gora','pustka'].includes(arr[y*W+x]))};for(const [x,y] of up)arr[y*W+x]='schody'}
-    const lay={...base,grid,stairs,warn:[...base.warn.filter(w=>w!=='hall-short'),...warn],g:{...base.g,...g,base:undefined},gu:g,_st:undefined};lay.openings=openingsFor(P,lay);return lay}
+    const lay={...base,low:[...low],grid,stairs,warn:[...base.warn.filter(w=>w!=='hall-short'),...warn],g:{...base.g,...g,base:undefined},gu:g,_st:undefined};lay.openings=openingsFor(P,lay);return lay}
   function fillGaps(arr,W,H){for(let pass=0;pass<60;pass++){let left=0;const nx=arr.slice();for(let i=0;i<arr.length;i++){if(arr[i]!==null)continue;const x=i%W,y=(i-x)/W,cnt={};
       for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){const a=x+dx,b=y+dy;if(a<0||b<0||a>=W||b>=H)continue;const v=arr[b*W+a];if(v&&v!==OUT&&v!=='schody'&&v!=='pustka')cnt[v]=(cnt[v]||0)+1}
       const best=Object.entries(cnt).sort((p,q)=>q[1]-p[1])[0];if(best)nx[i]=best[0];else left++}for(let i=0;i<arr.length;i++)arr[i]=nx[i];if(!left)break}
@@ -371,12 +378,13 @@
     const base={eaveOverhang:barn?0:.6,gableOverhang:barn?0:.4,soffit:barn?'none':'wood',ridge,groundHeight:2.8};
     const elev=one?{...base,upperType:'none',upperHeight:2.6,kneeWall:1,roofPitch:barn?40:RS==='flat'?10:35}:A.storeys==='attic'?{...base,upperType:'attic',upperHeight:2.6,kneeWall:1.2,roofPitch:40}:{...base,upperType:'full',upperHeight:2.7,kneeWall:1,roofPitch:25};
     // dach z części (parterowy): każdy blok bryły to część; skrzydło L i garaż – dach płaski albo taki sam jak dom
-    let roof=null;if(one){const rect=b=>{const ps=[TR.p(b.x,b.y),TR.p(b.x+b.w-1,b.y+b.h-1)];return {x0:Math.min(ps[0][0],ps[1][0]),y0:Math.min(ps[0][1],ps[1][1]),x1:Math.max(ps[0][0],ps[1][0]),y1:Math.max(ps[0][1],ps[1][1])}};
-      const groups=[];for(const b of lay.blocks){const flat=RS==='flat'||(b.wing&&A.wingRoof==='flat'),r=rect(b),g=groups.find(g=>g.flat===flat&&!flat&&((g.r.y0===r.y0&&g.r.y1===r.y1&&(g.r.x1+1===r.x0||r.x1+1===g.r.x0))||(g.r.x0===r.x0&&g.r.x1===r.x1&&(g.r.y1+1===r.y0||r.y1+1===g.r.y0))));
-        if(g){g.r={x0:Math.min(g.r.x0,r.x0),y0:Math.min(g.r.y0,r.y0),x1:Math.max(g.r.x1,r.x1),y1:Math.max(g.r.y1,r.y1)};g.wing=g.wing&&b.wing}else groups.push({flat,r,wing:b.wing})}
-      groups.sort((p,q)=>(p.flat-q.flat)||((q.r.x1-q.r.x0+1)*(q.r.y1-q.r.y0+1)-(p.r.x1-p.r.x0+1)*(p.r.y1-p.r.y0+1)));
+    const lowSet=new Set(one?[]:(lay.low||[]));
+    let roof=null;if(one||lay.low){const rect=b=>{const ps=[TR.p(b.x,b.y),TR.p(b.x+b.w-1,b.y+b.h-1)];return {x0:Math.min(ps[0][0],ps[1][0]),y0:Math.min(ps[0][1],ps[1][1]),x1:Math.max(ps[0][0],ps[1][0]),y1:Math.max(ps[0][1],ps[1][1])}};
+      const groups=[];for(const b of lay.blocks){const bi=lay.blocks.indexOf(b),lowB=lowSet.has(bi),wingB=one?b.wing:lowB,flat=RS==='flat'||(wingB&&A.wingRoof==='flat'),r=rect(b),g=groups.find(g=>g.flat===flat&&!flat&&g.low===lowB&&((g.r.y0===r.y0&&g.r.y1===r.y1&&(g.r.x1+1===r.x0||r.x1+1===g.r.x0))||(g.r.x0===r.x0&&g.r.x1===r.x1&&(g.r.y1+1===r.y0||r.y1+1===g.r.y0))));
+        if(g){g.r={x0:Math.min(g.r.x0,r.x0),y0:Math.min(g.r.y0,r.y0),x1:Math.max(g.r.x1,r.x1),y1:Math.max(g.r.y1,r.y1)};g.wing=g.wing&&wingB}else groups.push({flat,r,wing:wingB,low:lowB})}
+      groups.sort((p,q)=>(p.flat-q.flat)||((p.low?1:0)-(q.low?1:0))||((q.r.x1-q.r.x0+1)*(q.r.y1-q.r.y0+1)-(p.r.x1-p.r.x0+1)*(p.r.y1-p.r.y0+1)));
       const parts=groups.map((g,i)=>{const cells=[];for(let y=g.r.y0;y<=g.r.y1;y++)for(let x=g.r.x0;x<=g.r.x1;x++)if(state[LO][y*TR.W+x]&&state[LO][y*TR.W+x]!==OUT)cells.push([x,y]);
-        const w=g.r.x1-g.r.x0+1,h=g.r.y1-g.r.y0+1,o={id:'d'+(i+1),name:g.flat?(g.wing?'Skrzydło – dach płaski':'Dach płaski'):(i===0?'Dom – dach dwuspadowy':'Skrzydło – dach dwuspadowy'),cells,type:g.flat?'flat':'gable',ridge:w>=h?'east-west':'north-south',level:'top',pitch:g.flat?3:barn?40:35};
+        const w=g.r.x1-g.r.x0+1,h=g.r.y1-g.r.y0+1,o={id:'d'+(i+1),name:g.flat?(g.wing?'Skrzydło – dach płaski':'Dach płaski'):(i===0?'Dom – dach dwuspadowy':'Skrzydło – dach dwuspadowy'),cells,type:g.flat?'flat':'gable',ridge:w>=h?'east-west':'north-south',level:g.low&&!one?'low':'top',pitch:g.flat?3:barn?40:35};
         if(barn||RS==='flat'){o.eaves=false;o.frame=true}if(barn)o.wall=g.flat?'graphite':'white';if(RS==='flat')o.wall=g.wing?'graphite':'white';return o}).filter(o=>o.cells.length);
       if(parts.length){roof={parts};elev.roofShape='manual'}}
     // taras od ogrodu przed salonem (metry, układ projektu)
@@ -395,5 +403,5 @@
       structure:{chimney:[],partUp:'masonry12',partLo:'masonry',roof:barn||RS==='flat'?'sheet':'ceramic',snow:2,soil:'avg'},furniture:{ground:[],upper:[]},outdoorStructures:outdoor,elevationSettings:elev,stairs,...decisions,...(roof?{roof}:{}),
       generator:{answers:A,template:lay.tp,genome:lay.g,rules:(conds||P.conditions).filter(c=>!KNOWN.has(c.type))}}}
 
-  global.HouserGen={T,KNOWN,CHECKS,answers,buildUpper,program,conditions,build,evaluate,createRun,run,toProject,stats,randomGenome,mutate,cross};
+  global.HouserGen={T,KNOWN,CHECKS,answers,buildUpper,defaultLow,program,conditions,build,evaluate,createRun,run,toProject,stats,randomGenome,mutate,cross};
 })(typeof window!=='undefined'?window:globalThis);

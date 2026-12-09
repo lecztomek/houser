@@ -4644,5 +4644,11 @@ window.HOUSER_I18N_EN={"Pomieszczenia bez okna":"Rooms without a window",
 "Etap 1: parter":"Stage 1: ground floor",
 "Etap 2: piętro":"Stage 2: upper floor",
 "Etap 2: poddasze":"Stage 2: attic",
-"Łazienka piętra nad łazienką / kuchnią parteru (krótkie piony)":"Upstairs bathroom above a ground-floor bathroom / kitchen (short risers)"
+"Łazienka piętra nad łazienką / kuchnią parteru (krótkie piony)":"Upstairs bathroom above a ground-floor bathroom / kitchen (short risers)",
+"Która część ma poddasze?":"Which part has an attic?",
+"Która część ma piętro?":"Which part has an upper floor?",
+"Niższa część dostanie własny, niższy dach (płaski albo dwuspadowy – wybierzesz w wyglądzie). Część bez korytarza najlepiej zostawić parterową.":"The lower part gets its own, lower roof (flat or gable – choose it under appearance). A part without a corridor is best left single-storey.",
+"parterowa":"single-storey",
+"garaż zawsze parterowy":"the garage is always single-storey",
+"Najpierw zatwierdź parter.":"Approve the ground floor first."
 };

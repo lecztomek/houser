@@ -369,7 +369,7 @@ const base=JSON.parse(fs.readFileSync(path.join(ROOT,'examples','uklad-domu-v7.j
   ok(p.definitionSnapshot.conditions.every(c=>GN.KNOWN.has(c.type))&&p.definitionSnapshot.conditions.some(c=>c.type==='openingBetween'&&c.b==='kuchnia'),'kreator: reguły w projekcie w formacie modułu Warunki');}
  // silnik kreatora: zależności między opcjami (pokazuje / chowa / blokuje / wymusza) -> spójny plik założeń dla generatora
  {const WZ=W.HouserWizard,c=WZ.configure({storeys:'attic',shape:'L',roofStyle:'flat',extras:['pantry','mezz'],rules:['ensuite','pantryKitchen','dressMaster','diningSalon','garageUtility'],garage:'0',kitchen:'closed',winStyle:'sparse'}),s=c.spec;
-  ok(s.kind==='houser-house-spec'&&s.shape!=='L'&&s.roofStyle!=='flat'&&c.disabled.has('shape:L')&&c.disabled.has('roofStyle:flat'),'kreator: L i dach płaski zablokowane dla domu z poddaszem');
+  ok(s.kind==='houser-house-spec'&&s.roofStyle!=='flat'&&c.disabled.has('roofStyle:flat')&&!c.disabled.has('shape:L'),'kreator: dach płaski zablokowany dla domu z poddaszem (L dozwolone – część może być parterowa)');
   ok(!s.rules.includes('ensuite')&&!s.rules.includes('dressMaster')&&!s.rules.includes('garageUtility')&&s.rules.includes('pantryKitchen'),'kreator: zasady bez swojego pomieszczenia (garderoba, garaż) ukryte i nieliczone');
   ok(s.kitchen==='open'&&c.forced.has('kitchen')&&s.winStyle!=='sparse','kreator: wymuszenia (osobna jadalnia → kuchnia otwarta; antresola → przeszklenie)');
   const f=WZ.configure({storeys:'1',roofStyle:'flat',winStyle:'barn'});ok(f.spec.winStyle!=='barn'&&f.spec.wingRoof==='flat'&&f.hidden.has('wingRoof'),'kreator: dach płaski blokuje przeszklony szczyt i wymusza płaskie skrzydło');
@@ -387,6 +387,12 @@ const base=JSON.parse(fs.readFileSync(path.join(ROOT,'examples','uklad-domu-v7.j
   const R2=GN.createRun(P,{seed:2,pop:40,only:'upper',from:b1.g,build:g=>GN.buildUpper(P,b1.lay,g)});for(let i=0;i<25;i++)R2.step();const b2=R2.best;
   ok(JSON.stringify(b2.lay.grid.ground)===JSON.stringify(b1.lay.grid.ground)&&b2.lay.grid.upper.includes('schody')&&b2.lay.grid.upper.includes('pustka'),'etapy: piętro na zatwierdzonym parterze (parter bez zmian, schody, antresola)');
   ok(b2.ev.hardOk>=b2.ev.hardN-2,'etapy: piętro spełnia zasady ('+b2.ev.hardOk+'/'+b2.ev.hardN+')');}
+ // etap pośredni: część domu niższa (parterowa) – piętro tylko nad wybranymi blokami, niższy dach
+ {const P=GN.program(W.HouserWizard.spec({storeys:'attic',shape:'L',garage:'1',stairs:'straight'})),R1=GN.createRun(P,{seed:1,pop:30,only:'ground'});for(let i=0;i<15;i++)R1.step();const b1=R1.best,low=GN.defaultLow(b1.lay,P);
+  ok(P.templates.some(t=>t.id==='dzien-noc')&&low.length>=1,'część niższa: L z poddaszem, domyślnie parterowe skrzydło bez korytarza i garaż ('+low+')');
+  const L=GN.buildUpper(P,b1.lay,b1.g,low),inLow=low.every(i=>{const b=L.blocks[i];for(let y=b.y;y<b.y+b.h;y++)for(let x=b.x;x<b.x+b.w;x++)if(L.grid.upper[y*L.W+x]!=='poza_obrysem')return false;return true});
+  ok(inLow,'część niższa: nad parterowymi blokami nie ma piętra');
+  const p=GN.toProject(P,L,'T',P.conditions);ok(p.elevationSettings.roofShape==='manual'&&p.roof.parts.some(q=>q.level==='low')&&p.roof.parts.some(q=>q.level==='top'&&q.type==='gable'),'część niższa: dach z części – wysoki dwuspadowy i niższy');}
  const P=GN.program({storeys:'attic'}),Z=GN.run(P,{seed:3,pop:20,gens:4}),f=GN.run(P,{seed:3,pop:20,gens:4,conditions:P.conditions.map(c=>c.type==='hallShare'?{...c,enabled:false}:c)});ok(f.best.ev.res.every(r=>r.c.type!=='hallShare'),'generator: wyłączony warunek nie jest liczony');}
 
 // ---------- składnia: każdy skrypt strony (pliki .js i <script> w .html) musi się dać sparsować
