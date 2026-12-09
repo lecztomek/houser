@@ -16,9 +16,13 @@
 
   // ---------- ankieta -> odpowiedzi znormalizowane
   function answers(raw){const o={};for(const q of RU.QUESTIONS)o[q.id]=raw&&raw[q.id]!=null?raw[q.id]:(Array.isArray(q.def)?q.def.slice():q.def);
-    o.persons=Math.max(1,Math.min(10,Math.round(+o.persons||4)));o.beds=Math.max(1,Math.min(6,Math.round(+o.beds||3)));o.area=Math.max(0,+o.area||0);
+    o.persons=Math.max(1,Math.min(10,Math.round(+o.persons||4)));o.beds=Math.max(1,Math.min(6,Math.round(+o.beds||3)));
+    // metraż w widełkach (dawniej jedna liczba 'area' = widełki ±5%)
+    const legacy=Math.max(0,+(raw&&raw.area)||0);o.areaMin=Math.max(0,+o.areaMin||0);o.areaMax=Math.max(0,+o.areaMax||0);if(!o.areaMin&&!o.areaMax&&legacy){o.areaMin=Math.round(legacy*.95);o.areaMax=Math.round(legacy*1.05)}
+    if(o.areaMin&&o.areaMax&&o.areaMin>o.areaMax)[o.areaMin,o.areaMax]=[o.areaMax,o.areaMin];o.area=o.areaMin&&o.areaMax?(o.areaMin+o.areaMax)/2:o.areaMin?o.areaMin*1.05:o.areaMax?o.areaMax*.95:0;
+    o.salonMin=Math.max(0,+o.salonMin||0);o.masterMin=Math.max(0,+o.masterMin||0);if(!Array.isArray(o.rules))o.rules=[];
     for(const q of RU.QUESTIONS)if(q.type==='choice'&&!q.options.some(([v])=>String(v)===String(o[q.id])))o[q.id]=q.def;
-    o.garage=String(o.garage);if(!Array.isArray(o.extras))o.extras=[];if(o.storeys==='1')o.extras=o.extras.filter(e=>e!=='mezz');if(o.shape==='L'&&o.storeys!=='1')o.shape='any';return o}
+    o.garage=String(o.garage);if(!Array.isArray(o.extras))o.extras=[];if(!o.garage||o.garage==='0')o.rules=o.rules.filter(r=>r!=='garageUtility');if(o.storeys==='1')o.extras=o.extras.filter(e=>e!=='mezz');if(o.shape==='L'&&o.storeys!=='1')o.shape='any';return o}
   // ---------- program: pomieszczenia i warunki z reguł
   function program(raw){const A=answers(raw),one=A.storeys==='1',rooms=[];
     const P={A,rooms,one,floors:one?[LO]:[LO,UP],has:id=>rooms.some(r=>r.id===id),room:id=>rooms.find(r=>r.id===id)};
@@ -26,14 +30,15 @@
       for(let i=1;i<=n;i++){const f=E.floor==='night'?(one?LO:UP):E.floor==='flex'?(one?LO:'flex'):E.floor;if(f===UP&&one)continue;
         const t=T[E.type];rooms.push({id:E.id.replace('{i}',i),type:E.type,f,area:E.area(A,i,P),name:E.name?E.name(A,i,P):t.name,color:t.color,blk:E.blk,door:E.door,zones:E.zones})}}
     // metraż podany przez inwestora: przeskaluj (bez najmniejszych pomieszczeń; korytarze dochodzą z rzutu ok. 10%)
-    const sum=rooms.reduce((a,r)=>a+r.area,0);if(A.area>0){const k=Math.max(.6,Math.min(1.8,A.area*.9/sum));for(const r of rooms)if(r.area>5)r.area=Math.round(r.area*k*2)/2}
+    const sum=rooms.filter(r=>r.type!=='garaz'&&r.type!=='pustka').reduce((a,r)=>a+r.area,0);if(A.area>0){const k=Math.max(.6,Math.min(1.8,A.area*.88/sum));for(const r of rooms)if(r.area>5&&r.type!=='garaz'&&r.type!=='pustka')r.area=Math.round(r.area*k*2)/2}
+    for(const r of rooms){if(r.id==='salon'&&A.salonMin)r.area=Math.max(r.area,A.salonMin*1.05);if(r.id==='sypialnia1'&&A.masterMin)r.area=Math.max(r.area,A.masterMin*1.05)}
     // strony: kanoniczny dół = ogród
     const gi=SIDES.indexOf(A.garden),abs={bottom:A.garden,left:SIDES[(gi+1)%4],top:SIDES[(gi+2)%4],right:SIDES[(gi+3)%4]};
     P.abs=abs;P.canOf=Object.fromEntries(Object.entries(abs).map(([k,v])=>[v,k]));P.cars=+A.garage;
     P.conditions=conditions(P);P.templates=templates(P);return P}
   function conditions(P){const out=[],A=P.A;
-    for(const R of RU.RULES){const push=(c,r)=>{for(const x of [].concat(c||[])){const o={enabled:true,rule:R.id,group:R.group,...x};if(!o.floor&&!o.upperFloor&&!['areaFit','roomShapes','compact','floorsBalance','stairsFit'].includes(o.type))o.floor=r?(r.f==='flex'?'auto':r.f):LO;out.push(o)}};
-      if(R.each){for(const r of P.rooms){if(!R.each({...r,t:T[r.type]}))continue;push(R.make({...r,t:T[r.type]},A,P),r)}}
+    for(const R of RU.RULES){const push=(c,r)=>{for(const x of [].concat(c||[])){const o={enabled:true,rule:R.id,group:R.group,...x};if(!o.floor&&!o.upperFloor&&!['areaFit','areaRange','roomShapes','compact','floorsBalance','stairsFit'].includes(o.type))o.floor=r?(r.f==='flex'?'auto':r.f):LO;out.push(o)}};
+      if(R.each){if(R.when&&!R.when(A,P))continue;for(const r of P.rooms){if(!R.each({...r,t:T[r.type]}))continue;push(R.make({...r,t:T[r.type]},A,P),r)}}
       else if(!R.when||R.when(A,P))push(R.make(null,A,P),null)}
     return out}
 
@@ -80,6 +85,7 @@
     const H=Math.max(...blocks.map(b=>b.h)),W=blocks.reduce((s,b)=>s+b.w,0);if(W>80||H>80)return null;
     let x0=0;for(const b of (g.mirror?[...blocks].reverse():blocks)){b.x=x0;b.y=g.la||b.h===H?0:H-b.h;x0+=b.w}
     for(const b of blocks)if(b.blk==='gar')b.y=P.canOf[P.A.entrance]==='bottom'?H-b.h:0;
+    {const main=blocks.find(b=>b.blk==='day')||blocks.filter(b=>b.blk!=='gar').sort((p,q)=>q.w*q.h-p.w*p.h)[0];for(const b of blocks)b.wing=b!==main&&(b.blk==='gar'||b.h<H||b.w*b.h<main.w*main.h*.8)} // skrzydło L i garaż – dach skrzydła wybierany osobno; główny blok = dzienny (salon pod dachem dwuspadowym), inaczej największy
     const grid={};for(const f of floors)grid[f]=new Array(W*H).fill(OUT);
     const leafRect={},warn=[];
     // pasy w bloku: wysokości z sumy powierzchni obu kondygnacji (ściany idą w pionie)
@@ -120,11 +126,11 @@
     // szerokości: pole / głębokość (skrajne pomieszczenie pogłębione o korytarz jest węższe)
     if(!along||hs===null)ext={first:0,last:0};
     {const raw=slots.map((s,i)=>s.items.reduce((a,x)=>a+x.area,0)/(dc+(i===0?ext.first:0)+(i===slots.length-1?ext.last:0))),sr=raw.reduce((a,v)=>a+v,0)||1;slots.forEach((s,i)=>s.w=raw[i]/sr*Lc)}
-    const ws=slots.map(s=>Math.max(2,Math.floor(s.w)));let diff=Lc-ws.reduce((a,v)=>a+v,0);const rem=slots.map((s,i)=>[s.w-Math.floor(s.w),i]).sort((p,q)=>q[0]-p[0]);
-    let k=0;while(diff>0&&rem.length){ws[rem[k%rem.length][1]]++;diff--;k++}while(diff<0){const i=ws.indexOf(Math.max(...ws));ws[i]--;diff++}
+    const mc=x=>Math.max(2,Math.ceil((tOf(x).minW||1)/C-.01)),ws=slots.map(s=>Math.max(...s.items.map(mc),Math.floor(s.w)));let diff=Lc-ws.reduce((a,v)=>a+v,0);const rem=slots.map((s,i)=>[s.w-Math.floor(s.w),i]).sort((p,q)=>q[0]-p[0]);
+    let k=0;while(diff>0&&rem.length){ws[rem[k%rem.length][1]]++;diff--;k++}while(diff<0){const i=ws.indexOf(Math.max(...ws));if(ws[i]<=2)break;ws[i]--;diff++}
     let pos=0;slots.forEach((s,si)=>{const w=ws[si];let items=s.items;
       if(items.length===2){if(hs!==null){const [a,b]=items;if(needHall(b)>needHall(a))items=[b,a];if(hs===1)items=[items[1],items[0]]}else if(g.stk<.5)items=[items[1],items[0]]}
-      const ta=items.reduce((a,x)=>a+x.area,0);let d0=0;items.forEach((it,ii)=>{const dd=ii===items.length-1?dc-d0:Math.max(2,Math.min(dc-2,Math.round(dc*it.area/ta)));
+      const ta=items.reduce((a,x)=>a+x.area,0);let d0=0;items.forEach((it,ii)=>{const nx=items[ii+1],dd=ii===items.length-1?dc-d0:Math.max(mc(it),Math.min(dc-(nx?mc(nx):2),Math.round(dc*it.area/ta)));
         for(let u=pos;u<pos+w;u++)for(let v=d0;v<d0+dd;v++){const x=along?r.x+u:r.x+v,y=along?r.y+v:r.y+u;arr[y*W+x]=it.id}d0+=dd});
       const e=si===0?ext.first:si===slots.length-1?ext.last:0;if(e){const id=(hs===1?items[items.length-1]:items[0]).id;for(let u=pos;u<pos+w;u++)for(let k=0;k<e;k++){const y=hs===1?r.y+r.h+k:r.y-1-k,x=r.x+u;if(arr[y*W+x]===null)arr[y*W+x]=id}}
       pos+=w})}
@@ -166,19 +172,47 @@
       const put=(run,s,n,t,v)=>{for(let i=s;i<s+n&&i<run.length;i++){const e=run[i],k=e.x+','+e.y+','+e.dx+','+e.dy;if(used.has(k))continue;used.add(k);L.push({a:[e.x,e.y],b:[e.x+e.dx,e.y+e.dy],t,v})}};
       const door=(a,b,t,n)=>{const r=E.between(a,b).find(r=>r.length>=2);if(!r)return false;const w=Math.min(n||2,r.length),s=r.length-w>=2?1:0;put(r,s,w,t||'door');return true};
       if(f===LO&&has('wiatrolap')){const r=E.outside('wiatrolap',P.canOf[P.A.entrance]).find(r=>r.length>=2)||E.outside('wiatrolap').find(r=>r.length>=2);if(r)put(r,Math.floor((r.length-2)/2),2,'door','entrance')}
-      if(f===LO&&has('garaz')){const n=P.cars===1?5:10,r=[...E.outside('garaz',P.canOf[P.A.entrance]),...E.outside('garaz')].find(r=>r.length>=5);if(r){const k=Math.min(n,r.length);put(r,Math.floor((r.length-k)/2),k,'door')}}
+      if(f===LO&&has('garaz')){const n=P.cars===1?5:10,r=[...E.outside('garaz',P.canOf[P.A.entrance]),...E.outside('garaz')].find(r=>r.length>=5);if(r){const k=Math.min(n,r.length);put(r,Math.floor((r.length-k)/2),k,'door','garage')}}
       for(const id of ids){if(['hol','hol_gora','schody','pustka'].includes(id))continue;const r=room(id);if(!r)continue;const t=tOf(r),pref=r.door||t.door||['hol'];
         let ok=false;for(const b of pref){if(b===id||!has(b))continue;const link=(b==='hol'||b==='hol_gora')&&t.link?t.link:'door';if(door(id,b,link,link==='opening'?4:2)){ok=true;break}}
         if(!ok)for(const b of ['hol','hol_gora','wiatrolap','salon'])if(b!==id&&has(b)&&door(id,b,'door')){ok=true;break}}
       if(has('kuchnia')&&has('salon'))door('kuchnia','salon','opening',P.A.kitchen==='open'?6:3);
       if(f===LO&&has('hol')&&has('wiatrolap'))door('wiatrolap','hol','door');
+      // twarde reguły „wejście z … do …”: drzwi albo przejście, jeśli pomieszczenia się stykają
+      for(const c of P.conditions){if(c.type!=='openingBetween'||c.severity!=='hard'||c.enabled===false)continue;const cf=c.floor==='auto'?(lay.rooms.find(r=>r.id===(c.a))?.f||LO):(c.floor||LO);if(cf!==f||!has(c.a)||!has(c.b))continue;
+        const t=(c.types||['door'])[0],cnt=L.filter(o=>{const p=arr[o.a[1]*W+o.a[0]],[bx,by]=o.b,q=bx<0||by<0||bx>=W||by>=H?OUT:arr[by*W+bx];return (p===c.a&&q===c.b||p===c.b&&q===c.a)&&(c.types||['door']).includes(o.t)}).length;
+        if(cnt*C<+c.meters-.01)door(c.a,c.b,t,t==='opening'?Math.max(3,Math.ceil(+c.meters/C)):2)}
+      for(const c of P.conditions){if(c.type!=='doorFrom'||c.enabled===false||(c.floor||LO)!==f||!has(c.room))continue;const T0=c.types||['door'];
+        const got=(c.from||[]).some(a=>L.some(o=>{const p=arr[o.a[1]*W+o.a[0]],[bx,by]=o.b,q=bx<0||by<0||bx>=W||by>=H?OUT:arr[by*W+bx];return (p===a&&q===c.room||p===c.room&&q===a)&&T0.includes(o.t)}));
+        if(!got)for(const a of c.from||[])if(has(a)&&door(c.room,a,T0[0]==='opening'&&a!=='wiatrolap'?'opening':'door',2))break}
+      // naprawa dojścia: pomieszczenie, do którego nie da się dojść od wejścia, dostaje drzwi do sąsiada, do którego już się dochodzi (hol, wiatrołap, techniczne…)
+      {const start=f===LO?'wiatrolap':'hol_gora',PASS=['hol','hol_gora','wiatrolap','tech','garaz','kuchnia','jadalnia','salon','pralnia'],passOf=id=>id==='hol'||id==='hol_gora'||!!tOf(room(id)||{}).pass;
+        for(let it=0;it<8&&has(start);it++){const G={};for(const o of L){if(!['door','opening'].includes(o.t))continue;const [bx,by]=o.b;if(bx<0||by<0||bx>=W||by>=H)continue;const p=arr[o.a[1]*W+o.a[0]],q=arr[by*W+bx];if(!q||q===OUT)continue;(G[p]=G[p]||new Set()).add(q);(G[q]=G[q]||new Set()).add(p)}
+          if(f===UP){(G.hol_gora=G.hol_gora||new Set()).add('schody')}
+          const seen=new Set([start]),q=[start];while(q.length){const x=q.pop();if(x!==start&&!passOf(x))continue;for(const y of G[x]||[])if(!seen.has(y)){seen.add(y);q.push(y)}}
+          const miss=ids.filter(id=>!seen.has(id)&&id!=='pustka'&&id!=='schody');if(!miss.length)break;let fixed=false;
+          for(const id of miss){for(const b of PASS)if(b!==id&&seen.has(b)&&passOf(b)&&door(id,b,'door')){fixed=true;break}if(fixed)break}if(!fixed)break}}
       // okna: pokoje ok. 1/8 podłogi; poddasze – od okapu okna dachowe, w szczycie zwykłe; salon – drzwi tarasowe od ogrodu
       const S=stats(arr,W,H,E);(lay._st=lay._st||{})[f]=S;
+      const ws=P.A.winStyle||'classic',roofFlat=P.A.roofStyle==='flat';
+      // ściana szczytowa: krótszy bok bloku (kalenica wzdłuż dłuższego); skrzydło z dachem płaskim nie ma szczytów
+      const blockAt=(x,y)=>lay.blocks.find(b=>x>=b.x&&x<b.x+b.w&&y>=b.y&&y<b.y+b.h),flatBlk=b=>roofFlat||(!!b&&P.A.wingRoof==='flat'&&b.wing);
+      const gableRun=run=>{const e=run[Math.floor(run.length/2)],b=blockAt(e.x,e.y);if(!b||flatBlk(b))return false;return b.w>=b.h?(e.side==='left'||e.side==='right'):(e.side==='top'||e.side==='bottom')};
       for(const id of ids){const r=room(id),st=S.rooms[id];if(!r||!st||id==='pustka'||id==='schody')continue;const t=tOf(r);if(!t.hab&&!t.win)continue;
-        let need=Math.max(2,Math.ceil((t.hab?st.area/8/1.4:(t.win||.3)*2)/C));
-        if(t.hst){const r0=E.outside(id,'bottom').find(x=>x.length>=4);if(r0){const n=Math.min(r0.length-2,Math.max(4,Math.round(r0.length*.55)));put(r0,Math.floor((r0.length-n)/2),n,'hst');need-=n}}
-        for(const run of E.outside(id)){if(need<=0)break;if(run.length<3)continue;const side=run[0].side,eave=f===UP&&attic&&(ridgeX?(side==='top'||side==='bottom'):(side==='left'||side==='right'));
-          const n=Math.min(need,run.length-2,eave?4:8),s=Math.floor((run.length-n)/2);put(run,s,n,'window',eave?'roof':'standard');need-=n}}
+        let need=Math.max(2,Math.ceil((t.hab?st.area/8/1.4:(t.win||.3)*2)/C));const ground=f===LO;
+        if(t.hst){const r0=E.outside(id,'bottom').find(x=>x.length>=4);if(r0){const gb=ground&&ws==='barn'&&gableRun(r0),k=ws==='glass'?.75:gb?.62:.55,n=Math.min(r0.length-2,Math.max(4,Math.round(r0.length*k)));
+          put(r0,gb?1:Math.floor((r0.length-n)/2),n,'hst',gb?'gable':undefined);need-=n}}
+        const runs=E.outside(id).slice().sort((p,q)=>{const w=x=>x[0].side==='bottom'?0:x[0].side==='top'?2:1;return ws==='sparse'||ws==='glass'?w(p)-w(q):0});
+        for(const run of runs){if(need<=0)break;if(run.length<3)continue;const side=run[0].side,eave=f===UP&&attic&&(ridgeX?(side==='top'||side==='bottom'):(side==='left'||side==='right'));
+          if(eave||!ground||ws==='classic'){const n=Math.min(need,run.length-2,eave?4:8),s0=Math.floor((run.length-n)/2);put(run,s0,n,'window',eave?'roof':'standard');need-=n;continue}
+          const front=side==='top',garden=side==='bottom',gb=gableRun(run);
+          if(ws==='sparse'&&front){if(t.hab){put(run,Math.floor((run.length-2)/2),2,'window','standard');need-=2}else{put(run,Math.floor((run.length-2)/2),2,'window','transom');need=0}continue}
+          if(ws==='glass'&&garden&&t.hab){const n=Math.min(run.length-2,Math.max(need,4)),s0=Math.floor((run.length-n)/2);put(run,s0,n,'window','balcony');need-=n;continue}
+          if(ws==='barn'){if(!t.hab){put(run,Math.floor((run.length-1)/2),1,'window','balcony');need=0;continue}
+            if(gb){const n=Math.min(run.length-2,Math.max(3,need)),s0=Math.floor((run.length-n)/2);put(run,s0,n,'window','gable');need-=n;continue}
+            // ściana okapowa: wąskie pionowe okna (0,5 m) parami
+            const k=Math.min(run.length>=8?2:1,Math.ceil(need/2)+1);for(let i=0;i<k;i++){const s0=Math.round((run.length)*(i+1)/(k+1))-1;put(run,Math.max(0,s0),1,'window','balcony')}need-=Math.max(4,k*3);continue}
+          const n=Math.min(need,run.length-2,8),s0=Math.floor((run.length-n)/2);put(run,s0,n,'window',garden&&t.hab&&ws!=='classic'?'balcony':'standard');need-=n}}
       out[f]=L}
     return out}
 
@@ -220,7 +254,14 @@
       return {g:Math.max(0,1-bad*.8),d:worst.slice(0,3).join(', ')}},
     compact:(X,c)=>{const v=X.compact();return {g:v<=+c.max?1:Math.max(0,1-(v-c.max)/c.max*3),d:fmt(v)}},
     floorsBalance:(X,c)=>{const k=f=>{let got=0,want=0;const s=f===UP&&X.P.A.storeys==='attic'?.9:1;for(const r of X.rooms)if(r.f===f){want+=r.area;got+=(X.RR(r)?.area||0)*s}return want?got/want:1},d=Math.abs(k(LO)-k(UP));return {g:d<=+c.tol?1:Math.max(0,1-(d-c.tol)*4),d:'parter '+Math.round(k(LO)*100)+'%, piętro '+Math.round(k(UP)*100)+'%'}},
-    stairsFit:(X)=>({g:X.lay.stairs&&X.lay.stairs.fit?1:0})};
+    stairsFit:(X)=>({g:X.lay.stairs&&X.lay.stairs.fit?1:0}),
+    // pomieszczenie na rogu: ściany zewnętrzne z co najmniej dwóch stron (min. 1 m każda)
+    // wejście do pomieszczenia z jednego z wymienionych (np. z holu albo wiatrołapu)
+    doorFrom:(X,c)=>{const l=Math.max(0,...(c.from||[]).map(a=>X.doorLen(a,c.room,c.types||['door'])));return {g:l>=+c.meters-.01?1:0,d:fmt(l)+' m'}},
+    corner:(X,c)=>{const r=X.R(c.room);if(!r)return {g:0};const n=Object.values(r.ext).filter(v=>v*C>=1).length;return {g:n>=2?1:0,d:n+' '+(n===1?'strona':'strony')}},
+    // powierzchnia użytkowa całego domu w widełkach (poddasze liczone jak w areaFit – 90%)
+    areaRange:(X,c)=>{let t=0;for(const f of X.P.floors){const S=X.lay._st?.[f];if(!S)continue;const k=f===UP&&X.P.A.storeys==='attic'?.9:1;for(const [id,r] of Object.entries(S.rooms))if(id!=='pustka'&&id!=='schody'&&id!=='garaz')t+=r.area*k}
+      const lo=+c.min||0,hi=+c.max||1e9,g=t<lo?Math.max(0,1-(lo-t)/lo*4):t>hi?Math.max(0,1-(t-hi)/hi*4):1;return {g,d:fmt(t,0)+' m²'}}};
   function evaluate(P,lay,conds){const {W,H,grid}=lay,res=[],ST={};for(const f of P.floors)ST[f]=lay._st?.[f]||stats(grid[f],W,H);
     const roomF={};for(const r of lay.rooms)roomF[r.id]=r.f;
     const graphs={},graphOf=f=>graphs[f]||(graphs[f]=(()=>{const G={};for(const o of lay.openings[f]||[]){if(!['door','opening'].includes(o.t))continue;const [bx,by]=o.b;if(bx<0||by<0||bx>=W||by>=H)continue;
@@ -262,8 +303,9 @@
   function toProject(P,lay,name,conds){const {W,H,grid}=lay,TR=transform(P,W,H),one=P.one,fl=[LO,UP];
     const state={},openings={},variants={};for(const f of fl){state[f]=new Array(TR.W*TR.H).fill(null);openings[f]={};variants[f]={}}
     for(const f of P.floors)for(let y=0;y<H;y++)for(let x=0;x<W;x++){const [X,Y]=TR.p(x,y);state[f][Y*TR.W+X]=grid[f][y*W+x]}
-    const VAR={entrance:{variant:'entrance',sill:0,height:2.3},roof:{variant:'roof',sill:.5,height:1.2},standard:{variant:'standard',sill:.9,height:1.4}};
-    for(const f of P.floors)for(const o of lay.openings[f]||[]){const k=edgeKey(TR.p(...o.a),TR.p(...o.b));openings[f][k]=o.t;if(o.t==='hst')variants[f][k]={variant:'hst',sill:0,height:2.2};else if(o.v&&VAR[o.v])variants[f][k]={...VAR[o.v]}}
+    const VAR={entrance:{variant:'entrance',sill:0,height:2.3},roof:{variant:'roof',sill:.5,height:1.2},standard:{variant:'standard',sill:.9,height:1.4},balcony:{variant:'balcony',sill:0,height:2.2},transom:{variant:'transom',sill:1.6,height:.6},gable:{variant:'gable'}};
+    for(const f of P.floors)for(const o of lay.openings[f]||[]){const k=edgeKey(TR.p(...o.a),TR.p(...o.b));openings[f][k]=o.t;
+      if(o.t==='hst')variants[f][k]=o.v==='gable'?{variant:'gable'}:{variant:'hst',sill:0,height:2.2};else if(o.t==='door'&&o.v==='garage')variants[f][k]={variant:'garage'};else if(o.v&&VAR[o.v])variants[f][k]={...VAR[o.v]}}
     let stairs=[];if(lay.stairs&&!one){const s=lay.stairs,cs=s._cells.lower.map(([x,y])=>TR.p(x,y)),turn={S:0,N:180,W:90,E:270}[P.A.garden];
       const st={id:'st1',type:'straight',rot:((s.rot+turn)%360+360)%360,width:s.width,risers:s.risers,tread:s.tread,turn:'left',x:Math.min(...cs.map(p=>p[0])),y:Math.min(...cs.map(p=>p[1]))};
       const S=global.HouserStairs;let c=null;if(S){try{c=S.cells(st,C,2.8,TR.W,TR.H)}catch(_){}}
@@ -276,20 +318,40 @@
       if(ids.has(OUT))list.push({id:OUT,name:'Poza obrysem',color:'#e2e8f0',kind:'exteriorVoid'});return list};
     // warunki dla modułu Warunki: tylko typy, które on zna; 'auto' i '*' rozwinięte na konkretne pomieszczenia
     const roomF={};for(const r of lay.rooms)roomF[r.id]=r.f;
-    const cond=(conds||P.conditions).filter(c=>KNOWN.has(c.type)).map(c=>{const o=JSON.parse(JSON.stringify(c));if(o.floor==='auto')o.floor=roomF[o.room||o.a]||LO;
+    // doorFrom (z holu albo wiatrołapu) -> openingBetween z pomieszczeniem, z którego w tym rzucie faktycznie się wchodzi
+    const linkOf=(f,a,b)=>(lay.openings[f]||[]).some(o=>{const g=grid[f],p=g[o.a[1]*W+o.a[0]],[bx,by]=o.b,q=bx<0||by<0||bx>=W||by>=H?OUT:g[by*W+bx];return p===a&&q===b||p===b&&q===a});
+    const cond=(conds||P.conditions).map(c=>c.type==='doorFrom'?(()=>{const f=c.floor||LO,a=(c.from||[]).find(x=>linkOf(f,x,c.room))||(c.from||[])[0];return {...c,type:'openingBetween',a,b:c.room,gen:false}})():c).filter(c=>KNOWN.has(c.type)).map(c=>{const o=JSON.parse(JSON.stringify(c));if(o.floor==='auto')o.floor=roomF[o.room||o.a]||LO;
       if(o.type==='reachableRooms'&&(o.rooms||[]).includes('*'))o.rooms=[...new Set(state[o.floor].filter(v=>v&&v!==OUT&&v!=='pustka'&&v!=='schody'&&v!==o.startRoom))];delete o.rule;delete o.gen;return o})
       // tylko pomieszczenia, które są w rzucie (moduł Układ pomieszczeń odrzuca warunki z nieznanym pomieszczeniem)
       .filter(o=>{const ex=(f,id)=>!!f&&!!id&&state[f]?.includes(id);if(o.lowerRooms){o.lowerRooms=o.lowerRooms.filter(id=>ex(o.lowerFloor,id));if(!o.lowerRooms.length)return false}
         if(o.rooms){o.rooms=o.rooms.filter(id=>ex(o.floor,id));if(!o.rooms.length)return false}
         for(const k of ['room','a','b','startRoom'])if(o[k]!=null&&!ex(o.floor,o[k]))return false;if(o.upperRoom!=null&&!ex(o.upperFloor,o.upperRoom))return false;return true});
-    const ridgeX=TR.W>=TR.H,A=P.A,ridge=ridgeX?'east-west':'north-south',base={eaveOverhang:.6,gableOverhang:.4,soffit:'wood',ridge,groundHeight:2.8};
-    const elev=one?{...base,upperType:'none',upperHeight:2.6,kneeWall:1,roofPitch:30}:A.storeys==='attic'?{...base,upperType:'attic',upperHeight:2.6,kneeWall:1.2,roofPitch:40}:{...base,upperType:'full',upperHeight:2.7,kneeWall:1,roofPitch:25};
+    const ridgeX=TR.W>=TR.H,A=P.A,ridge=ridgeX?'east-west':'north-south',RS=A.roofStyle||'classic',barn=RS==='barn';
+    const base={eaveOverhang:barn?0:.6,gableOverhang:barn?0:.4,soffit:barn?'none':'wood',ridge,groundHeight:2.8};
+    const elev=one?{...base,upperType:'none',upperHeight:2.6,kneeWall:1,roofPitch:barn?40:RS==='flat'?10:35}:A.storeys==='attic'?{...base,upperType:'attic',upperHeight:2.6,kneeWall:1.2,roofPitch:40}:{...base,upperType:'full',upperHeight:2.7,kneeWall:1,roofPitch:25};
+    // dach z części (parterowy): każdy blok bryły to część; skrzydło L i garaż – dach płaski albo taki sam jak dom
+    let roof=null;if(one){const rect=b=>{const ps=[TR.p(b.x,b.y),TR.p(b.x+b.w-1,b.y+b.h-1)];return {x0:Math.min(ps[0][0],ps[1][0]),y0:Math.min(ps[0][1],ps[1][1]),x1:Math.max(ps[0][0],ps[1][0]),y1:Math.max(ps[0][1],ps[1][1])}};
+      const groups=[];for(const b of lay.blocks){const flat=RS==='flat'||(b.wing&&A.wingRoof==='flat'),r=rect(b),g=groups.find(g=>g.flat===flat&&!flat&&((g.r.y0===r.y0&&g.r.y1===r.y1&&(g.r.x1+1===r.x0||r.x1+1===g.r.x0))||(g.r.x0===r.x0&&g.r.x1===r.x1&&(g.r.y1+1===r.y0||r.y1+1===g.r.y0))));
+        if(g){g.r={x0:Math.min(g.r.x0,r.x0),y0:Math.min(g.r.y0,r.y0),x1:Math.max(g.r.x1,r.x1),y1:Math.max(g.r.y1,r.y1)};g.wing=g.wing&&b.wing}else groups.push({flat,r,wing:b.wing})}
+      groups.sort((p,q)=>(p.flat-q.flat)||((q.r.x1-q.r.x0+1)*(q.r.y1-q.r.y0+1)-(p.r.x1-p.r.x0+1)*(p.r.y1-p.r.y0+1)));
+      const parts=groups.map((g,i)=>{const cells=[];for(let y=g.r.y0;y<=g.r.y1;y++)for(let x=g.r.x0;x<=g.r.x1;x++)if(state[LO][y*TR.W+x]&&state[LO][y*TR.W+x]!==OUT)cells.push([x,y]);
+        const w=g.r.x1-g.r.x0+1,h=g.r.y1-g.r.y0+1,o={id:'d'+(i+1),name:g.flat?(g.wing?'Skrzydło – dach płaski':'Dach płaski'):(i===0?'Dom – dach dwuspadowy':'Skrzydło – dach dwuspadowy'),cells,type:g.flat?'flat':'gable',ridge:w>=h?'east-west':'north-south',level:'top',pitch:g.flat?3:barn?40:35};
+        if(barn||RS==='flat'){o.eaves=false;o.frame=true}if(barn)o.wall=g.flat?'graphite':'white';if(RS==='flat')o.wall=g.wing?'graphite':'white';return o}).filter(o=>o.cells.length);
+      if(parts.length){roof={parts};elev.roofShape='manual'}}
+    // taras od ogrodu przed salonem (metry, układ projektu)
+    const outdoor=[];{const gd={S:[0,1],N:[0,-1],E:[1,0],W:[-1,0]}[A.garden],st0=state[LO],isIn=(x,y)=>x>=0&&y>=0&&x<TR.W&&y<TR.H&&st0[y*TR.W+x]&&st0[y*TR.W+x]!==OUT;let x0=1e9,y0=1e9,x1=-1,y1=-1;
+      for(let y=0;y<TR.H;y++)for(let x=0;x<TR.W;x++)if(st0[y*TR.W+x]==='salon'&&!isIn(x+gd[0],y+gd[1])){x0=Math.min(x0,x);y0=Math.min(y0,y);x1=Math.max(x1,x);y1=Math.max(y1,y)}
+      if(x1>=0){const d=3;let r;if(gd[1]>0)r={x:x0*C,y:(y1+1)*C,w:(x1-x0+1)*C,h:d};else if(gd[1]<0)r={x:x0*C,y:y0*C-d,w:(x1-x0+1)*C,h:d};else if(gd[0]>0)r={x:(x1+1)*C,y:y0*C,w:d,h:(y1-y0+1)*C};else r={x:x0*C-d,y:y0*C,w:d,h:(y1-y0+1)*C};outdoor.push({id:'t1',type:'terrace',label:'Taras',...r})}}
+    // decyzje (krok 5 kreatora) – dom wychodzi kompletny, wszystko da się zmienić w modułach
+    const decisions={envelope:{wall:'aac',ins:'graphite',insT:barn||RS==='flat'?20:15,finish:'plaster',roofIns:'wool',roofT:30,floorIns:'eps',floorT:15,win:'std3',door:'std',bridge:'std'},
+      heatingSystem:{main:A.heat||'hp_air'},energySettings:{persons:A.persons,vent:A.vent||'mech',...((A.vent||'mech')==='mech'?{eta:85}:{})},pvSettings:{enabled:(A.pv||'yes')==='yes',size:'auto'},
+      roofSettings:{system:'auto'},garage:{type:P.cars?'house':'none'},elecSettings:{level:'std',induction:true,ev:P.cars>0,smart:false,board:'auto',outdoor:true},costSettings:{std:A.std||'std'},hvacSettings:{unit:'auto',kitchen:'electric',ac:'auto',acThreshold:3}};
     const def={version:7,name:name||'Dom z generatora',grid:{width:TR.W,height:TR.H,cellMeters:C},floorOrder:fl,
       floors:{ground:{name:'Parter',subtitle:'',rooms:roomsDef(LO)},upper:{name:one?'Strych':A.storeys==='attic'?'Poddasze':'Piętro',subtitle:'',rooms:one?[]:roomsDef(UP)}},
       conditions:cond,validationLevels:{hard:{name:'Twardy',description:'Warunek funkcjonalny/geometryczny.'},medium:{name:'Ważny',description:'Istotne założenie.'},soft:{name:'Miękki',description:'Cel/optymalizacja.'}},
       openingTypes:[{id:'door',name:'Drzwi',color:'#111827',placement:'anyWall'},{id:'opening',name:'Przejście otwarte',color:'#16a34a',placement:'anyWall'},{id:'window',name:'Okno',color:'#2563eb',placement:'anyWall'},{id:'hst',name:'HST / drzwi tarasowe',color:'#0891b2',placement:'exterior'}]};
     return {version:7,definitionName:def.name,definitionSnapshot:def,grid:{...def.grid},savedAt:new Date().toISOString(),state,openings,openingVariants:variants,orientation:{top:'north'},
-      structure:{chimney:[]},furniture:{ground:[],upper:[]},outdoorStructures:[],elevationSettings:elev,stairs,energySettings:{persons:A.persons},
+      structure:{chimney:[],partUp:'masonry12',partLo:'masonry',roof:barn||RS==='flat'?'sheet':'ceramic',snow:2,soil:'avg'},furniture:{ground:[],upper:[]},outdoorStructures:outdoor,elevationSettings:elev,stairs,...decisions,...(roof?{roof}:{}),
       generator:{answers:A,template:lay.tp,genome:lay.g,rules:(conds||P.conditions).filter(c=>!KNOWN.has(c.type))}}}
 
   global.HouserGen={T,KNOWN,CHECKS,answers,program,conditions,build,evaluate,createRun,run,toProject,stats,randomGenome,mutate,cross};

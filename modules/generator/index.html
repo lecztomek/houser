@@ -5,7 +5,7 @@
 <script src="../../shared/i18n-en.js"></script>
 <script src="../../shared/i18n.js"></script>
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Generator układu</title>
+<title>Kreator domu</title>
 <link rel="icon" href="../../shared/icons/houser.svg" type="image/svg+xml">
 <link rel="icon" href="../../shared/icons/houser-32.png" sizes="32x32" type="image/png">
 <link rel="apple-touch-icon" href="../../shared/icons/apple-touch-icon.png">
@@ -55,15 +55,18 @@ tr.off td{opacity:.45}
 .c-ok{color:#15803d}.c-mid{color:#b45309}.c-bad{color:#b91c1c}
 details.card>summary{cursor:pointer;font-size:14.5px;list-style:revert}details.card[open]>summary{margin-bottom:6px}
 .empty{padding:30px;text-align:center;color:var(--hs-muted)}
+.steps{display:flex;gap:4px;flex-wrap:wrap;margin-top:10px}.steps button{flex:1 1 auto;font:inherit;font-size:12px;font-weight:700;border:1px solid var(--hs-line-strong);background:var(--hs-panel);border-radius:999px;padding:5px 9px;cursor:pointer;color:var(--hs-muted)}.steps button.on{background:#0f766e;border-color:#0f766e;color:#fff}
+.wcards{display:grid;gap:6px}.wcard{border:2px solid var(--hs-line);border-radius:10px;padding:8px 10px;cursor:pointer;background:var(--hs-panel)}.wcard.on{border-color:#0f766e;box-shadow:0 0 0 3px rgba(15,118,110,.15)}.wcard b{font-size:13px}.wcard div{font-size:12px;color:var(--hs-muted);margin-top:2px;line-height:1.35}
 @media(max-width:900px){html,body{overflow:auto;height:auto}.wrap{height:auto;grid-template-columns:1fr;grid-template-rows:auto}.side{border-right:0;border-bottom:1px solid var(--hs-line)}.main{overflow:visible}}
 </style>
 </head>
 <body>
 <div class="wrap">
 <aside class="side">
-  <h1>Generator układu</h1>
-  <p class="lead">Odpowiedz na pytania – z odpowiedzi powstanie program domu i lista warunków. Algorytm genetyczny ułoży pomieszczenia, schody i pustkę tak, żeby spełnić warunki jak najlepiej i nie marnować miejsca. Każde uruchomienie daje inne domy. Wybrany wariant zapiszesz jako <b>nowy projekt</b> – obecny dom zostaje na liście projektów.</p>
-  <div class="section"><h3>Ankieta</h3><div id="form"></div></div>
+  <h1>Kreator domu</h1>
+  <p class="lead">Pięć kroków: bryła i metraż, program, reguły, okna, decyzje. Zaznaczone reguły są obowiązkowe. Algorytm ułoży pomieszczenia, okna i dach i pokaże kilka wariantów – każde uruchomienie daje inne domy. Wybrany wariant zapiszesz jako <b>nowy, kompletny projekt</b> – obecny dom zostaje na liście projektów.</p>
+  <div class="steps" id="steps"></div>
+  <div class="section"><h3 id="stepT"></h3><div id="form"></div><div class="btns" style="margin-top:8px"><button class="btn" id="prev">← Wstecz</button><button class="btn" id="next">Dalej →</button></div></div>
   <div class="section"><h3>Generowanie</h3>
     <div class="field"><label>Dokładność</label><select id="acc"><option value="fast">szybko (ok. 5 s)</option><option value="norm" selected>normalnie (ok. 10 s)</option><option value="deep">dokładnie (ok. 25 s)</option></select></div>
     <div class="btns"><button class="btn pri" id="go">Generuj warianty</button><button class="btn" id="stop" hidden>Zatrzymaj</button></div>
@@ -81,7 +84,7 @@ details.card>summary{cursor:pointer;font-size:14.5px;list-style:revert}details.c
 <script>
 const $=id=>document.getElementById(id),esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const fmt=(v,d=1)=>(Math.round(v*10**d)/10**d).toLocaleString('pl-PL',{minimumFractionDigits:d,maximumFractionDigits:d});
-const G=HouserGen,RU=HouserGenRules,KEY='houser:generator';
+const G=HouserGen,RU=HouserGenRules,KEY='houser:generator:v2'; // v2: kreator (widełki metrażu, reguły, styl okien i dachu)
 const SEV={hard:'musi',medium:'ważne',soft:'byłoby dobrze'};
 let S={answers:{},over:{}},P=null,run=null,busy=false,stopReq=false,vars=[],sel=0;
 try{const o=JSON.parse(localStorage.getItem(KEY)||'null');if(o)S={answers:o.answers||{},over:o.over||{}}}catch(_){}
@@ -90,15 +93,26 @@ const ckey=c=>c.rule+'|'+c.label;
 // warunki z poprawkami użytkownika (włączony, ważność)
 const active=()=>P.conditions.map(c=>{const o=S.over[ckey(c)];return o?{...c,...o}:c});
 // ---------- ankieta z pytań w rules.js
-function form(){const A=G.answers(S.answers);let h='';
-  for(const q of RU.QUESTIONS){h+='<div class="field"><label>'+esc(q.label)+'</label>';
-    if(q.type==='number')h+='<input type="number" data-q="'+q.id+'" min="'+(q.min??0)+'" max="'+(q.max??999)+'" value="'+(q.id==='area'&&!A.area?'':A[q.id])+'"'+(q.id==='area'?' placeholder="policz z liczby osób"':'')+'>';
+let step=(()=>{try{return localStorage.getItem(KEY+':step')||'bryla'}catch(_){return 'bryla'}})();
+const visibleQ=(q,A)=>!(q.id==='wingRoof'&&A.shape!=='L'&&A.garage==='0');
+function form(){const A=G.answers(S.answers),ST=RU.STEPS;if(!ST.some(([k])=>k===step))step=ST[0][0];let h='';
+  $('steps').innerHTML=ST.map(([k,l],i)=>'<button data-step="'+k+'" class="'+(k===step?'on':'')+'">'+(i+1)+'. '+esc(l)+'</button>').join('');
+  $('stepT').textContent=(ST.findIndex(([k])=>k===step)+1)+'. '+ST.find(([k])=>k===step)[1];
+  for(const q of RU.QUESTIONS){if((q.step||'bryla')!==step||!visibleQ(q,A))continue;h+='<div class="field"><label>'+esc(q.label)+'</label>';
+    if(q.type==='number')h+='<input type="number" data-q="'+q.id+'" min="'+(q.min??0)+'" max="'+(q.max??999)+'" value="'+(q.ph&&!A[q.id]?'':A[q.id])+'"'+(q.ph?' placeholder="'+esc(q.ph)+'"':'')+'>';
     else if(q.type==='choice')h+='<select data-q="'+q.id+'">'+q.options.map(([v,l])=>'<option value="'+esc(v)+'"'+(String(A[q.id])===String(v)?' selected':'')+'>'+esc(l)+'</option>').join('')+'</select>';
+    else if(q.type==='cards')h+='<div class="wcards">'+q.options.map(([v,l,d])=>'<div class="wcard'+(String(A[q.id])===String(v)?' on':'')+'" data-card="'+q.id+'" data-v="'+esc(v)+'"><b>'+esc(l)+'</b><div>'+esc(d||'')+'</div></div>').join('')+'</div>';
     else if(q.type==='multi')h+='<div class="multi">'+q.options.map(([v,l])=>'<label><input type="checkbox" data-m="'+q.id+'" value="'+esc(v)+'"'+((A[q.id]||[]).includes(v)?' checked':'')+'> '+esc(l)+'</label>').join('')+'</div>';
     h+='</div>'}
+  if(step==='decyzje')h+='<p class="hint">Pozostałe decyzje (ocieplenie, konstrukcja, elektryka, klimatyzacja) kreator ustawi domyślnie pod wybrany styl – dom wychodzi kompletny, wszystko zmienisz potem w modułach.</p>';
   $('form').innerHTML=h;
+  $('steps').querySelectorAll('[data-step]').forEach(b=>b.onclick=()=>go(b.dataset.step));
+  const i=ST.findIndex(([k])=>k===step);$('prev').disabled=i===0;$('next').textContent=i===ST.length-1?'Generuj warianty →':'Dalej →';
+  $('prev').onclick=()=>go(ST[Math.max(0,i-1)][0]);$('next').onclick=()=>i===ST.length-1?generate():go(ST[i+1][0]);
   $('form').querySelectorAll('[data-q]').forEach(el=>el.onchange=()=>{S.answers[el.dataset.q]=el.type==='number'?(+el.value||0):el.value;persist();refresh()});
+  $('form').querySelectorAll('[data-card]').forEach(el=>el.onclick=()=>{S.answers[el.dataset.card]=el.dataset.v;persist();refresh()});
   $('form').querySelectorAll('[data-m]').forEach(el=>el.onchange=()=>{const id=el.dataset.m;S.answers[id]=[...$('form').querySelectorAll('[data-m="'+id+'"]:checked')].map(x=>x.value);persist();refresh()})}
+function go(k){step=k;try{localStorage.setItem(KEY+':step',k)}catch(_){}form()}
 function refresh(){P=G.program(S.answers);vars=[];run=null;form();render()}
 // ---------- rzut wariantu (projekt po obrocie – północ u góry)
 function planSVG(p,f,opt){opt=opt||{};const g=p.grid,W=g.width,H=g.height,c=g.cellMeters,S=opt.px||22,st=p.state[f],O=p.openings[f]||{},defs=Object.fromEntries(p.definitionSnapshot.floors[f].rooms.map(r=>[r.id,r]));
@@ -153,7 +167,7 @@ function render(){const M=$('main');if(!P)P=G.program(S.answers);
       '<div class="big">'+P.floors.map(f=>'<div><h4>'+(f==='ground'?'Parter':A.storeys==='attic'?'Poddasze':'Piętro')+'</h4>'+planSVG(p,f)+'</div>').join('')+'</div>'+
       '<div class="btns" style="margin-top:12px"><button class="btn pri" id="save">Zapisz jako nowy projekt</button><button class="btn" id="more">Więcej podobnych do tego</button><button class="btn" id="dl">Pobierz plik projektu</button></div>'+
       '<h2 style="margin-top:14px">Sprawdzenie warunków</h2>'+report(v)+'</div>'}
-  else if(!busy)h+='<div class="card"><div class="empty">Ustaw ankietę po lewej i kliknij <b>Generuj warianty</b>.</div></div>';
+  else if(!busy)h+='<div class="card"><div class="empty">Przejdź kroki kreatora po lewej i kliknij <b>Generuj warianty</b>.</div></div>';
   if(vars.length)h+=prog;
   M.innerHTML=h;bind()}
 function bind(){const M=$('main');
@@ -163,7 +177,7 @@ function bind(){const M=$('main');
   const v=vars[sel];if(!v)return;
   $('more').onclick=()=>generate(v.x.g);
   $('dl').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(v.p,null,1)],{type:'application/json'}));a.download='dom-z-generatora.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)};
-  $('save').onclick=async()=>{const n=prompt('Nazwa nowego projektu:','Dom z generatora');if(n===null)return;const p=JSON.parse(JSON.stringify(v.p));p.definitionSnapshot.name=n||'Dom z generatora';p.definitionName=p.definitionSnapshot.name;
+  $('save').onclick=async()=>{const n=prompt('Nazwa nowego projektu:','Dom z kreatora');if(n===null)return;const p=JSON.parse(JSON.stringify(v.p));p.definitionSnapshot.name=n||'Dom z generatora';p.definitionName=p.definitionSnapshot.name;
     let sh=null;try{sh=window.top!==window?window.top.HouserShell:null}catch(_){}
     if(sh)await sh.createProject(p,'projektowanie');
     else{alert('Moduł otwarto osobno – pobierz plik projektu i wczytaj go na stronie głównej (Projekty → Import).');$('dl').click()}}}

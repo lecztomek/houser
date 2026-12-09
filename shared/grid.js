@@ -1,6 +1,6 @@
 // Zagęszczenie siatki projektu (np. 0,5 m -> 0,25 m): każda kratka dzieli się na k × k mniejszych.
 // Przeliczane są wszystkie dane zapisane w kratkach: rzut, otwory (z wariantami), ściany, komin, schody, balkony, tarasy,
-// belki / słupy / rodzaje ścian (Konstrukcja), urządzenia grzewcze, piwnica. Dane w metrach (meble, lampy,
+// belki / słupy / rodzaje ścian (Konstrukcja), urządzenia grzewcze, piwnica, części dachu. Dane w metrach (meble, lampy,
 // kanały, działka, punkty widoku) zostają bez zmian. Dom po zagęszczeniu ma te same wymiary i te same wyniki.
 // HouserGrid.refine(project, k=2) -> nowy projekt; HouserGrid.canRefine(project, k) -> bool
 // HouserGrid.normalize(project) -> projekt na siatce FINE (0,25 m); starsze domy (0,5 m / 1 m) są zagęszczane, reszta bez zmian
@@ -26,6 +26,7 @@
     for(const s of p.stairs||[]){s.x=+s.x*k;s.y=+s.y*k;if(s._cells)s._cells={lower:(s._cells.lower||[]).flatMap(cells),upper:(s._cells.upper||[]).flatMap(cells)}}
     for(const b of p.balconies||[])if(Array.isArray(b.cells))b.cells=b.cells.flatMap(cells);
     for(const o of p.outdoorStructures||[])if(Array.isArray(o.cells))o.cells=o.cells.flatMap(cells);
+    for(const q of p.roof?.parts||[])if(Array.isArray(q.cells))q.cells=q.cells.flatMap(cells); // części dachu malowane na rzucie
     const dv=p.heatingSystem?.devices;if(dv)for(const d of Object.values(dv))if(d&&Number.isFinite(+d.x)){d.x=(+d.x)*k+Math.floor(k/2);d.y=(+d.y)*k+Math.floor(k/2)}
     const bc=p.foundation?.basement?.cells;if(Array.isArray(bc))p.foundation.basement.cells=bc.flatMap(key=>{const [x,y]=key.split(',').map(Number);return cells([x,y]).map(c=>c.join(','))});
     if(p.outline?.edges)p.outline.edges=p.outline.edges.flatMap(edge);

@@ -343,7 +343,7 @@ const base=JSON.parse(fs.readFileSync(path.join(ROOT,'examples','uklad-domu-v7.j
   const d=GR.normalizeDef({grid:{width:18,height:18,cellMeters:.5}});ok(d.grid.width===36&&d.grid.cellMeters===.25&&GR.normalizeDef(d)===d,'siatka: definicja 0,5 m -> 0,25 m')}}
 
 // generator układu: ankieta -> warunki z reguł -> algorytm genetyczny -> projekt
-{const GN=W.HouserGen,cases=[{a:{},tag:'poddasze'},{a:{storeys:'1',garage:'1',beds:3},tag:'parterowy z garażem'},{a:{storeys:'full',garden:'W',entrance:'E',kitchen:'closed',extras:['office','mezz']},tag:'piętrowy, ogród od zachodu'}];
+{const GN=W.HouserGen,cases=[{a:{storeys:'attic',garage:'0',winStyle:'classic',roofStyle:'classic'},tag:'poddasze'},{a:{storeys:'1',garage:'1',beds:3},tag:'parterowy z garażem'},{a:{storeys:'full',garden:'W',entrance:'E',kitchen:'closed',extras:['office','mezz']},tag:'piętrowy, ogród od zachodu'}];
  for(const C of cases){const P=GN.program(C.a),tag='generator ('+C.tag+')';
   ok(P.rooms.filter(r=>r.type==='sypialnia').length===P.A.beds&&P.conditions.length>20&&P.conditions.every(c=>GN.CHECKS[c.type]&&c.label),tag+': program i warunki z reguł ('+P.rooms.length+' pomieszczeń, '+P.conditions.length+' warunków)');
   const R1=GN.run(P,{seed:7,pop:24,gens:8}),R2=GN.run(P,{seed:7,pop:24,gens:8}),b=R1.best,L=b.lay;
@@ -357,7 +357,17 @@ const base=JSON.parse(fs.readFileSync(path.join(ROOT,'examples','uklad-domu-v7.j
   // ogród po wybranej stronie świata: salon ma ścianę zewnętrzną od tej strony
   const side=P.A.garden,W2=g.width,H2=g.height,st=p.state.ground,isIn=(x,y)=>x>=0&&y>=0&&x<W2&&y<H2&&st[y*W2+x]&&st[y*W2+x]!=='poza_obrysem',d={N:[0,-1],S:[0,1],E:[1,0],W:[-1,0]}[side];
   let touch=false;for(let y=0;y<H2;y++)for(let x=0;x<W2;x++)if(st[y*W2+x]==='salon'&&!isIn(x+d[0],y+d[1]))touch=true;ok(touch,tag+': salon od ogrodu ('+side+')');}
- const P=GN.program({}),Z=GN.run(P,{seed:3,pop:20,gens:4}),f=GN.run(P,{seed:3,pop:20,gens:4,conditions:P.conditions.map(c=>c.type==='hallShare'?{...c,enabled:false}:c)});ok(f.best.ev.res.every(r=>r.c.type!=='hallShare'),'generator: wyłączony warunek nie jest liczony');}
+ // kreator: dom w stylu „białego L” – widełki metrażu, reguły zaznaczone jako twarde, dach z części, okna wg stylu, komplet decyzji
+ {const A={storeys:'1',shape:'L',areaMin:180,areaMax:200,roofStyle:'barn',wingRoof:'flat',persons:4,beds:3,garage:'1',extras:['pantry','dress','laundry','bath2'],rules:['salonHall','kitchenHall','bedsHall','ensuite','masterQuiet','garageUtility','pantryKitchen'],winStyle:'barn'};
+  const P=GN.program(A),hard=P.conditions.filter(c=>c.severity==='hard');ok(hard.some(c=>c.type==='doorFrom'&&c.room==='kuchnia')&&hard.some(c=>c.type==='openingBetween'&&c.a==='lazienka2')&&hard.some(c=>c.type==='areaRange'),'kreator: zaznaczone reguły są twarde');
+  const R=GN.run(P,{seed:2,pop:40,gens:25}),b=R.best,p=W.HouserGrid.normalize(GN.toProject(P,b.lay,'Kreator',P.conditions));
+  ok(b.ev.hardOk>=b.ev.hardN-1,'kreator: twarde reguły spełnione ('+b.ev.hardOk+'/'+b.ev.hardN+', ocena '+b.ev.score+')');
+  const u=W.HouserQuantities.compute(p).usableTotal;ok(u>=170&&u<=210,'kreator: powierzchnia użytkowa w widełkach ('+u+' m²)');
+  ok(p.elevationSettings.roofShape==='manual'&&p.roof.parts.some(q=>q.type==='gable'&&q.frame)&&p.roof.parts.some(q=>q.type==='flat')&&p.roof.parts.every(q=>q.cells.every(([x,y])=>x<p.grid.width&&y<p.grid.height)),'kreator: dach z części (stodoła + płaskie skrzydło) na siatce 0,25 m');
+  const V=Object.values(p.openingVariants.ground).map(v=>v.variant);ok(V.includes('gable')&&V.includes('balcony')&&V.includes('garage'),'kreator: okna wg stylu (szczyt, wąskie pionowe, brama)');
+  ok(W.HouserComplete.check(p).missing===0,'kreator: dom kompletny – wszystkie decyzje podjęte');
+  ok(p.definitionSnapshot.conditions.every(c=>GN.KNOWN.has(c.type))&&p.definitionSnapshot.conditions.some(c=>c.type==='openingBetween'&&c.b==='kuchnia'),'kreator: reguły w projekcie w formacie modułu Warunki');}
+ const P=GN.program({storeys:'attic'}),Z=GN.run(P,{seed:3,pop:20,gens:4}),f=GN.run(P,{seed:3,pop:20,gens:4,conditions:P.conditions.map(c=>c.type==='hallShare'?{...c,enabled:false}:c)});ok(f.best.ev.res.every(r=>r.c.type!=='hallShare'),'generator: wyłączony warunek nie jest liczony');}
 
 // ---------- składnia: każdy skrypt strony (pliki .js i <script> w .html) musi się dać sparsować
 console.log('• składnia skryptów');
