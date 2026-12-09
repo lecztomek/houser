@@ -10,5 +10,7 @@ self.onmessage=async e=>{const m=e.data;if(m.cmd==='stop'){stopReq=true;return}i
   // szukanie samego układu pokoi (szybko, bez drzwi / okien / schodów); pełny rzut tylko dla najlepszych
   if(m.stage==='upper'){const base=G.build(P,m.g);opts={...opts,fast:true,only:'upper',from:m.g,build:g=>G.buildUpper(P,base,g,m.low,true),buildFull:g=>G.buildUpper(P,base,g,m.low)}}
   else opts={...opts,fast:true,only:P.one?undefined:'ground',fixes:FIX};
+  // „dopracuj ten”: wszystkie próby startują z wybranego układu – wyniki to jego warianty (mniejsza różnica wystarczy)
+  if(m.refine&&m.from)opts={...opts,from:m.from,fromAll:true,fixes:[{}],minDiff:.03};
   const res=await G.search(P,{...opts,onProgress:i=>self.postMessage({type:'progress',t:i.t,tm:i.tm,evals:i.evals,tries:i.tries,pool:i.pool,best:i.best?{score:i.best.ev.score,hardOk:i.best.ev.hardOk,hardN:i.best.ev.hardN,p:G.toProject(P,i.best.lay,'',P.conditions)}:null})});
-  self.postMessage({type:'done',tries:res.tries,evals:res.evals,t:res.t,vars:res.pool.slice(0,3).map(x=>pack(P,x))})};
+  self.postMessage({type:'done',tries:res.tries,evals:res.evals,t:res.t,vars:res.pool.slice(0,5).map(x=>pack(P,x))})};

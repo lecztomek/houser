@@ -407,13 +407,21 @@ const base=JSON.parse(fs.readFileSync(path.join(ROOT,'examples','uklad-domu-v7.j
  {const sp=W.HouserWizard.spec({mode:'rooms',storeys:'attic',progG:{salon:1,kuchnia:1,spizarnia:1,lazienka:1,wc:1,garaz:1},progU:{sypialnia:3,lazienka:1,ensuite:1},sz:{salon:'l'},links:{'salon|sypialnia':'never','garaz|pralnia':'never'}}),P=GN.program(sp);
   ok(P.rooms.filter(r=>r.type==='sypialnia').every(r=>r.f==='upper')&&P.room('wc')?.f==='ground'&&P.room('lazienka2')?.f==='upper'&&P.room('salon').area>=38,'pomieszczenia: z list parteru i góry (piętro, wielkość)');
   ok(sp.rules.includes('ensuite')&&sp.rules.includes('pantryKitchen')&&sp.kitchen==='open'&&sp.beds===3,'pomieszczenia: zasady i pola wyliczone z połączeń');
-  ok(P.conditions.some(c=>c.rule==='links'&&c.type==='noOpening'&&c.room==='kuchnia'),'pomieszczenia: „nigdy” -> zakaz drzwi (twardo)');
+  ok(P.conditions.some(c=>c.rule==='links'&&c.type==='noOpening'&&c.room==='kuchnia'),'pomieszczenia: kuchnia – łazienka bez drzwi (WT, twardo)');
+  ok(P.conditions.some(c=>c.rule==='links'&&c.type==='adjacent'&&c.a==='wiatrolap'&&c.b==='hol'&&c.severity==='hard')&&P.conditions.some(c=>c.rule==='links'&&c.type==='adjacent'&&c.a==="garaz"&&c.b==="tech"),'sąsiedztwa: „obok” -> wspólna ściana, także z holem parteru i piętra');
+  {const sp2=W.HouserWizard.spec({mode:'rooms',storeys:'1',progG:{salon:1,kuchnia:1,sypialnia:2,lazienka:1,garaz:1,gospodarcze:1},links:{'gospodarcze|kuchnia':'must','salon|sypialnia':'never'}}),P2=GN.program(sp2);
+   ok(P2.room('gospodarcze')&&P2.conditions.some(c=>c.type==='adjacent'&&[c.a,c.b].sort().join()==='gospodarcze,kuchnia')&&P2.conditions.filter(c=>c.rule==='links'&&c.type==='notAdjacent'&&c.a==='salon'&&/^sypialnia/.test(c.b)).length===2&&W.HouserGenRules.linkPairs(sp2).length===W.HouserGenRules.LINKS.length,'sąsiedztwa: pom. gospodarcze, własna para (w odwrotnej kolejności), „nie obok” dla każdej sypialni')}
   const R=GN.createRun(P,{seed:1,pop:30,only:'ground'});for(let i=0;i<12;i++)R.step();const L=R.best.lay,O=L.openings.ground,g=L.grid.ground,Wd=L.W,bad=O.filter(o=>{const p=g[o.a[1]*Wd+o.a[0]],[bx,by]=o.b,q=bx<0||by<0||bx>=Wd||by>=L.H?'':g[by*Wd+bx];return ['door','opening'].includes(o.t)&&((p==='kuchnia'&&/lazienka|wc/.test(q))||(q==='kuchnia'&&/lazienka|wc/.test(p)))});
   ok(!bad.length,'pomieszczenia: generator nie stawia drzwi „nigdy” (kuchnia – łazienka)');}
+ // L z poddaszem nad jednym skrzydłem: pomieszczenia parteru najpierw pod poddaszem, skrzydło parterowe tylko na resztę (bez wielkiej nadwyżki parteru)
+ {const P=GN.program(W.HouserWizard.spec({mode:'rooms',storeys:'attic',shape:'L'})),want=P.rooms.filter(r=>r.f==='ground'&&r.type!=='garaz').reduce((a,r)=>a+r.area,0);let sd=7;const R=()=>(sd=(sd*16807)%2147483647)/2147483647,o=[];
+  for(let i=0;i<40;i++){const g=GN.randomGenome(P,R);g.tpl=P.templates.findIndex(t=>t.L===true);const L=g.tpl>=0&&GN.build(P,g,true);if(L)o.push(L.blocks.filter(b=>b.blk!=='gar').reduce((a,b)=>a+b.w*b.h*.25,0)/want)}o.sort((a,b)=>a-b);
+  ok(o.length>30&&o[o.length>>1]<1.9,'L z poddaszem: obrys parteru (z holem) w medianie '+(o[o.length>>1]||0).toFixed(2)+'× programu');
+  ok(P.conditions.some(c=>c.type==='areaFit'&&c.severity==='hard'&&c.tol===.25),'oszczędność miejsca: twardo – dom najwyżej 25% większy od programu')}
  // szukanie z limitem czasu: wiele prób, postęp, wyniki z różnych prób
  {const P=GN.program(W.HouserWizard.spec({mode:'rooms',storeys:'1'}));let prog=0;const t0=Date.now();
   PENDING.push(GN.search(P,{timeMs:4000,pop:30,polish:200,fixes:[{mirror:false},{mirror:true}],onProgress:()=>prog++}).then(r=>{ok(r.pool.length>=1&&r.evals>200&&prog>0&&Date.now()-t0<9000,'szukanie: '+r.tries+' prób, '+r.evals+' układów, postęp '+prog+'×');
-   ok(r.pool.length<2||r.pool[0].try!==r.pool[1].try||r.tries===1,'szukanie: dwa pierwsze wyniki z różnych prób')}).catch(e=>ok(false,'szukanie: '+e.message)));}
+   ok(r.pool.length<2||GN.layDiff(r.pool[0],r.pool[1],'ground')>=.12||r.pool[1].ev.hardN-r.pool[1].ev.hardOk>r.pool[0].ev.hardN-r.pool[0].ev.hardOk,'szukanie: dwa pierwsze wyniki to różne układy (pokoje przesunięte, nie lustro)')}).catch(e=>ok(false,'szukanie: '+e.message)));}
  const P=GN.program({storeys:'attic'}),Z=GN.run(P,{seed:3,pop:20,gens:4}),f=GN.run(P,{seed:3,pop:20,gens:4,conditions:P.conditions.map(c=>c.type==='hallShare'?{...c,enabled:false}:c)});ok(f.best.ev.res.every(r=>r.c.type!=='hallShare'),'generator: wyłączony warunek nie jest liczony');}
 
 // ---------- składnia: każdy skrypt strony (pliki .js i <script> w .html) musi się dać sparsować

@@ -83,6 +83,12 @@
       // dom z piętrem: podział dzień / noc dotyczy góry – na parterze pomieszczenia mogą stać w obu skrzydłach
       const cand=leaves[r.f].flat().filter(L=>zones.includes(L.cls)&&(L.blk==='gar'?zones.includes('gar'):(L.blk==='*'||blk==='any'||L.blk===blk||(!one&&r.f===LO))));
       if(cand.length)assign[r.id]=cand[Math.floor(g.zone[r.id]*cand.length)].id}
+    // L z poddaszem nad skrzydłem z korytarzem: jego obrys wyznacza góra, więc pod spodem jest miejsce – najpierw tam wstawiamy pomieszczenia parteru (poza dziennymi), skrzydło parterowe zostaje tylko na resztę
+    if(tp.L===true&&!one){const hi=blocks.findIndex(b=>b.hall),di=blocks.findIndex(b=>b.blk!=='gar'&&!b.hall);
+      if(hi>=0&&di>=0){const sum=(f,bi)=>rooms.filter(r=>r.f===f&&leaves[f][bi].some(L=>L.id===assign[r.id])).reduce((a,r)=>a+r.area,0);
+        let spare=sum(UP,hi)*(P.A.storeys==='attic'?1.12:1)-sum(LO,hi);
+        const mv=rooms.filter(r=>r.f===LO&&leaves[LO][di].some(L=>L.id===assign[r.id])).sort((p,q)=>((T[p.type].blk==='day')-(T[q.type].blk==='day'))||p.area-q.area);
+        for(const r of mv){if(r.area>spare+2)continue;const zones=r.zones||T[r.type].zones||[],c=leaves[LO][hi].filter(L=>zones.includes(L.cls));if(!c.length)continue;assign[r.id]=c[Math.floor(g.zone[r.id]*c.length)].id;spare-=r.area}}}
     const inLeaf=(f,id)=>rooms.filter(r=>r.f===f&&assign[r.id]===id).sort((a,b)=>g.ord[a.id]-g.ord[b.id]);
     const hT=one?3+Math.round(g.hT*2):4+Math.round(g.hT*3),barn=P.A.shape==='barn';
     const dR=barn?[13,17]:one?[18,28]:[16,24],Dmain=Math.round(dR[0]+g.D*(dR[1]-dR[0])),fk=.9+g.fk*.18;
@@ -91,7 +97,7 @@
       // prawdziwe L: skrzydło nocne (z korytarzem) biegnie wzdłuż, ma głębokość 8–10 m; dzienne – w poprzek, szerokie 7–9 m i dłuższe (wystaje = noga L)
       if(tp.L===true){const dem=Math.max(...floors.filter(f=>b.hall||f===LO).map(f=>areaOf(f,b)*(f===UP&&attic?1.12:1)))*fk/C2; // skrzydło bez korytarza – zwykle parterowe: wielkość z parteru
         if(b.hall){b.h=(one?16:18)+Math.round(g.lr*4);b.w=Math.max(14,Math.round(dem/Math.max(4,b.h-hT)))}
-        else{b.w=14+Math.round((g.lw??.5)*4);b.h=Math.max(b.w,Math.round(dem/b.w))}continue}
+        else{b.w=(one?14:12)+Math.round((g.lw??.5)*4);b.h=Math.max(one?b.w:12,Math.round(dem/b.w))}continue}
       b.h=Dmain;if(b.blk==='night'&&tp.L&&(tp.L===true||g.lr>.6)){const k=.55+(tp.L===true?g.lr:(g.lr-.6)/.4)*.3;b.h=Math.max(14,Math.round(Dmain*k))}
       const dem=Math.max(...floors.map(f=>areaOf(f,b)*(f===UP&&attic?1.12:1)))*fk/C2,eff=b.h-(b.hall?hT:0);b.w=Math.max(6,Math.round(dem/Math.max(4,eff)));
       // skrzydło nie może być kiszką: min. 6,5 m szerokości (13 kratek); gdy za wąskie – szersze i krótsze (krótsze skrzydło = noga L)
@@ -101,11 +107,15 @@
       // ten sam metraż, inne proporcje: dłuższa i węższa (min. 6 m) albo krótsza i szersza noga
       if(db.h>=hb.h||A0/(hb.h+6)>=12){db.h=hb.h+6;db.w=Math.max(12,Math.round(A0/db.h))}else{db.h=Math.max(12,hb.h-6);db.w=Math.round(A0/db.h)}}}
     const mainH=Math.max(...blocks.filter(b=>b.blk!=='gar').map(b=>b.h));
-    for(const b of blocks)if(b.blk==='gar'){const need=areaOf(LO,b)/C2,short=!(P.A.shape==='rect'||barn)&&g.gD;b.h=short?Math.min(mainH,Math.max(12,Math.ceil(need/b.w))):mainH}
+    for(const b of blocks)if(b.blk==='gar'){const need=areaOf(LO,b)/C2,short=!(P.A.shape==='rect'||barn)&&g.gD;b.h=short?Math.min(mainH,Math.max(12,Math.ceil(need/b.w))):mainH;
+      // L: garaż przedłuża krótsze skrzydło (ta sama głębokość i wyrównanie) – obrys zostaje literą L, nie T / U
+      if(tp.L===true){const nb=blocks.filter(q=>q.blk!=='gar').sort((p,q)=>p.h-q.h)[0];if(nb&&nb.h<mainH){b.h=nb.h;b.nb=nb;b.w=Math.max(b.w,Math.ceil(need/b.h))}}}
+    // garaż stoi obok krótszego skrzydła
+    let order=blocks;if(tp.L===true){const gb=blocks.find(b=>b.blk==='gar'&&b.nb);if(gb){order=blocks.filter(b=>b!==gb);const ni=order.indexOf(gb.nb);order.splice(ni===0?0:ni+1,0,gb)}}
     if(blocks.some(b=>!(b.w>0&&b.h>0)))return null;
     const H=Math.max(...blocks.map(b=>b.h)),W=blocks.reduce((s,b)=>s+b.w,0);if(W>80||H>80)return null;
-    let x0=0;for(const b of (g.mirror?[...blocks].reverse():blocks)){b.x=x0;b.y=g.la||b.h===H?0:H-b.h;x0+=b.w}
-    for(const b of blocks)if(b.blk==='gar')b.y=P.canOf[P.A.entrance]==='bottom'?H-b.h:0;
+    let x0=0;for(const b of (g.mirror?[...order].reverse():order)){b.x=x0;b.y=g.la||b.h===H?0:H-b.h;x0+=b.w}
+    for(const b of blocks)if(b.blk==='gar')b.y=b.nb?b.nb.y:P.canOf[P.A.entrance]==='bottom'?H-b.h:0;
     {const main=blocks.find(b=>b.blk==='day')||blocks.filter(b=>b.blk!=='gar').sort((p,q)=>q.w*q.h-p.w*p.h)[0];for(const b of blocks)b.wing=b!==main&&(b.blk==='gar'||b.h<H||b.w*b.h<main.w*main.h*.8)} // skrzydło L i garaż – dach skrzydła wybierany osobno; główny blok = dzienny (salon pod dachem dwuspadowym), inaczej największy
     const grid={};for(const f of floors)grid[f]=new Array(W*H).fill(OUT);
     const leafRect={},warn=[];
@@ -383,7 +393,7 @@
     // pomieszczenie, którego nie udało się umieścić – zawsze duża kara
     let pen=res.reduce((a,x)=>a+(x.ok?0:x.w*(x.c.severity==='hard'?.5+.5*(1-x.g):1-x.g)),0);const missing=lay.rooms.filter(r=>!ST[r.f]?.rooms[r.id]);pen+=missing.length*15;if(lay.stairs&&lay.stairs.fitLow===false)pen+=40;
     // cel: jak największa część domu na pokoje mieszkalne (salon, kuchnia, jadalnia, sypialnie, gabinet), jak najmniej holu i zaplecza
-    let habA=0,allA=0;for(const f of P.floors){if(only==='ground'&&f!==LO)continue;if(only==='upper'&&f!==UP)continue;const S=ST[f];if(!S)continue;for(const [id,r] of Object.entries(S.rooms)){if(id==='pustka'||id==='schody'||id==='garaz')continue;allA+=r.area;const rr=lay.rooms.find(q=>q.id===id);if(rr&&tOf(rr).hab)habA+=r.area}}
+    let habA=0,allA=0;for(const f of P.floors){if(only==='ground'&&f!==LO)continue;if(only==='upper'&&f!==UP)continue;const S=ST[f];if(!S)continue;for(const [id,r] of Object.entries(S.rooms)){if(id==='pustka'||id==='schody'||id==='garaz')continue;allA+=r.area;const rr=lay.rooms.find(q=>q.id===id);if(rr&&tOf(rr).hab)habA+=Math.min(r.area,rr.area*1.15)}} // ponad 115% programu to już nie „więcej pokoju”, tylko zmarnowane miejsce
     const habShare=allA?habA/allA:0;pen+=(1-habShare)*12;
     // pokoje mieszkalne bliżej kwadratu niż wydłużonego prostokąta
     for(const f of P.floors){if(only==='ground'&&f!==LO)continue;if(only==='upper'&&f!==UP)continue;const S=ST[f];if(!S)continue;for(const [id,r] of Object.entries(S.rooms)){const rr=lay.rooms.find(q=>q.id===id);if(!rr||!tOf(rr).hab||id==='pustka')continue;pen+=Math.min(2,(Math.max(r.bw,r.bh)/Math.max(1,Math.min(r.bw,r.bh))-1)*.8)}}if(lay.warn.includes('hall-short'))pen+=4;
@@ -417,22 +427,29 @@
     return {seed,step,top,polish,get best(){return pop[0]},get gen(){return gen},hist,pop:()=>pop}}
   // szukanie z limitem czasu: kolejne niezależne próby (inne ziarno i kształt), każda do zastoju, potem dopracowanie;
   // wyniki do puli bez powtórek; postęp co ok. 0,3 s. opts: {timeMs, only, build, fixes, pop, polish, onProgress(info), stop()}
+  // różnorodne wyniki: najpierw najlepszy, potem kolejne, które różnią się od już wybranych co najmniej o minDiff kratek (inny układ, nie to samo przesunięte o kratkę); reszta – na końcu
+  function layCent(lay,f){if(lay._cent&&lay._cent[f])return lay._cent[f];const A=lay.grid[f]||lay.grid[LO],W=lay.W,H=lay.H,m={};for(let i=0;i<A.length;i++){const v=A[i];if(!v||v===OUT)continue;const q=m[v]||(m[v]=[0,0,0]);q[0]+=(i%W+.5)/W;q[1]+=(Math.floor(i/W)+.5)/H;q[2]++}
+    for(const k in m)m[k]=[m[k][0]/m[k][2],m[k][1]/m[k][2]];(lay._cent=lay._cent||{})[f]=m;return m}
+  // różnica układów: średnie przesunięcie środków pomieszczeń (względem wymiarów domu); lustrzane odbicie = ten sam układ
+  function layDiff(a,b,f){const A=layCent(a.lay,f),B=layCent(b.lay,f),ks=new Set([...Object.keys(A),...Object.keys(B)]);let best=1;
+    for(const mx of [false,true])for(const my of [false,true]){let d=0;for(const k of ks){const p=A[k],q=B[k];if(!p||!q){d+=.5;continue}const qx=mx?1-q[0]:q[0],qy=my?1-q[1]:q[1];d+=Math.hypot(p[0]-qx,p[1]-qy)}best=Math.min(best,d/ks.size)}return best}
+  function diverse(pool,f,minDiff){const pick=[],fl=x=>x.ev.hardN-x.ev.hardOk;if(!pool.length)return pool;const b0=fl(pool[0]);for(const tol of [0,1])for(const x of pool)if(!pick.includes(x)&&fl(x)<=b0+tol&&pick.every(p=>layDiff(p,x,f)>=minDiff))pick.push(x);return [...pick,...pool.filter(x=>!pick.includes(x))]}
   async function search(P,opts){opts=opts||{};const T0=Date.now(),tm=opts.timeMs||30000,fixes=opts.fixes||[{}],pool=[],seen=new Set(),n0=CNT.n;let tries=0,last=0,best=null;
     const sig=x=>opts.only==='upper'?x.lay.grid.upper.join(','):x.lay.grid.ground.join(',')+'|'+(P.one?'':'');
     const better=(x,y)=>!y||(x.ev.hardN-x.ev.hardOk)<(y.ev.hardN-y.ev.hardOk)||((x.ev.hardN-x.ev.hardOk)===(y.ev.hardN-y.ev.hardOk)&&x.pen<y.pen);
     const tick=async(force)=>{const now=Date.now();if(force||now-last>300){last=now;opts.onProgress&&opts.onProgress({t:now-T0,tm,evals:CNT.n-n0,tries,best,pool:pool.length});await new Promise(r=>setTimeout(r,0))}};
     while(Date.now()-T0<tm&&!(opts.stop&&opts.stop())){const fx=fixes[tries%fixes.length];tries++;
-      const run=createRun(P,{pop:opts.pop||60,only:opts.only,build:opts.build,fast:opts.fast,skip:opts.skip,from:tries===1?opts.from:null,fix:Object.keys(fx).length?fx:null});let stall=0,prev=Infinity;
+      const run=createRun(P,{pop:opts.pop||60,only:opts.only,build:opts.build,fast:opts.fast,skip:opts.skip,from:tries===1||opts.fromAll?opts.from:null,fix:Object.keys(fx).length?fx:null});let stall=0,prev=Infinity;
       while(stall<12&&Date.now()-T0<tm&&!(opts.stop&&opts.stop())){const b=run.step();if(b.pen<prev-1e-6){prev=b.pen;stall=0}else stall++;if(better(b,best))best=b;await tick()}
       if(opts.stop&&opts.stop())break;const pb=run.polish(opts.polish||1200);if(better(pb,best))best=pb;
-      for(const x of [pb,...run.top(3)]){if(!x.lay)continue;const k=sig(x);if(seen.has(k))continue;seen.add(k);x.try=tries;pool.push(x)}await tick(true)}
+      for(const x of [pb,...run.top(5)]){if(!x.lay)continue;const k=sig(x);if(seen.has(k))continue;seen.add(k);x.try=tries;pool.push(x)}await tick(true)}
     pool.sort((x,y)=>(x.ev.hardN-x.ev.hardOk)-(y.ev.hardN-y.ev.hardOk)||x.pen-y.pen);
     // najlepsze układy: pełny rzut (drzwi, okna, schody) i pełne sprawdzenie zasad
-    if(opts.fast){const full=opts.buildFull||(g=>build(P,g)),top=pool.slice(0,opts.fullN||10);pool.length=0;for(const x of top){let lay=null;try{lay=full(x.g)}catch(_){}if(!lay)continue;const ev=evaluate(P,lay,opts.conditions||P.conditions,opts.only,opts.skip);pool.push({...x,lay,ev,pen:ev.pen})}
+    if(opts.fast){const full=opts.buildFull||(g=>build(P,g)),top=pool.slice(0,opts.fullN||16);pool.length=0;for(const x of top){let lay=null;try{lay=full(x.g)}catch(_){}if(!lay)continue;const ev=evaluate(P,lay,opts.conditions||P.conditions,opts.only,opts.skip);pool.push({...x,lay,ev,pen:ev.pen})}
       pool.sort((x,y)=>(x.ev.hardN-x.ev.hardOk)-(y.ev.hardN-y.ev.hardOk)||x.pen-y.pen)}
     // najpierw najlepszy z każdej próby (różne układy), potem reszta
-    const used=new Set(),first=[],rest=[];for(const x of pool){if(used.has(x.try))rest.push(x);else{used.add(x.try);first.push(x)}}
-    await tick(true);return {pool:[...first,...rest],tries,evals:CNT.n-n0,t:Date.now()-T0}}
+    const out=diverse(pool,opts.only==='upper'?UP:LO,opts.minDiff??.12);
+    await tick(true);return {pool:out,tries,evals:CNT.n-n0,t:Date.now()-T0}}
   function run(P,opts){const r=createRun(P,opts),G=opts?.gens||40;for(let i=0;i<G;i++)r.step();return r}
 
   // ---------- eksport: rzut kanoniczny -> projekt Housera
@@ -498,5 +515,5 @@
       structure:{chimney:[],partUp:'masonry12',partLo:'masonry',roof:barn||RS==='flat'?'sheet':'ceramic',snow:2,soil:'avg'},furniture:{ground:[],upper:[]},outdoorStructures:outdoor,elevationSettings:elev,stairs,...decisions,...(roof?{roof}:{}),
       generator:{answers:A,template:lay.tp,genome:lay.g,rules:(conds||P.conditions).filter(c=>!KNOWN.has(c.type))}}}
 
-  global.HouserGen={T,KNOWN,CHECKS,CNT,search,answers,buildUpper,defaultLow,program,conditions,build,evaluate,createRun,run,toProject,stats,randomGenome,mutate,cross};
+  global.HouserGen={T,KNOWN,CHECKS,CNT,search,layDiff,answers,buildUpper,defaultLow,program,conditions,build,evaluate,createRun,run,toProject,stats,randomGenome,mutate,cross};
 })(typeof window!=='undefined'?window:globalThis);
