@@ -22,6 +22,7 @@
     {when:a=>!x(a,'dress'),hide:['rules:dressMaster']},
     {when:a=>!x(a,'bath2')||a.storeys!=='1',hide:['rules:ensuite']},
     {when:a=>a.storeys!=='1',hide:['rules:masterQuiet']},
+    {when:a=>a.storeys==='1',hide:['rules:bathOverBath']},
     {when:a=>rl(a,'diningSalon'),force:{kitchen:'open'},why:'osobna jadalnia – kuchnia otwarta na jadalnię'},
     {when:a=>x(a,'mezz'),force:{winStyle:a=>a.winStyle==='sparse'||a.winStyle==='classic'?'barn':a.winStyle},why:'antresola – salon z dużym przeszkleniem'}
   ];

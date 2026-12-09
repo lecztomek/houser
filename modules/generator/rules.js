@@ -34,7 +34,7 @@
   const RULE_OPTS=[['salonCorner','Salon na rogu – okna na dwie strony'],['salonHall','Wejście do salonu z holu'],['diningSalon','Osobna jadalnia obok salonu i kuchni'],
     ['kitchenHall','Wejście do kuchni z holu (zakupy nie przez salon)'],['pantryKitchen','Spiżarnia z wejściem z kuchni'],['bedsHall','Sypialnie wchodzą z holu (nie przez salon ani kuchnię)'],
     ['ensuite','Łazienka przy sypialni głównej (wejście z sypialni)'],['dressMaster','Garderoba z wejściem z sypialni głównej'],['masterQuiet','Sypialnia główna nie graniczy z salonem'],
-    ['masterGarden','Sypialnia główna od ogrodu'],['garageUtility','Z garażu do domu przez pom. techniczne']];
+    ['masterGarden','Sypialnia główna od ogrodu'],['bathOverBath','Łazienka piętra nad łazienką / kuchnią parteru (krótkie piony)'],['garageUtility','Z garażu do domu przez pom. techniczne']];
   // step – krok kreatora: bryla / program / reguly / okna / decyzje
   const QUESTIONS=[
     {id:'storeys',step:'bryla',label:'Kondygnacje',type:'choice',def:'1',options:[['1','parterowy'],['attic','z poddaszem użytkowym'],['full','piętrowy (pełne piętro)']]},
@@ -50,7 +50,7 @@
     {id:'kitchen',step:'program',label:'Kuchnia',type:'choice',def:'open',options:[['open','otwarta na salon (aneks)'],['closed','osobna, zamykana']]},
     {id:'garage',step:'program',label:'Garaż w bryle domu',type:'choice',def:'1',options:[['0','bez garażu'],['1','na 1 auto'],['2','na 2 auta']]},
     {id:'extras',step:'program',label:'Dodatkowo',type:'multi',def:['pantry','dress','laundry','bath2'],options:[['office','gabinet'],['guest','pokój gościnny na parterze'],['pantry','spiżarnia'],['dress','garderoba przy sypialni'],['laundry','pralnia'],['bath2','druga łazienka (przy sypialni głównej)'],['mezz','antresola – pustka nad salonem']]},
-    {id:'rules',step:'reguly',label:'Reguły układu (zaznaczone są obowiązkowe)',type:'multi',def:['salonHall','kitchenHall','bedsHall','ensuite','masterQuiet','garageUtility','pantryKitchen'],options:RULE_OPTS},
+    {id:'rules',step:'reguly',label:'Reguły układu (zaznaczone są obowiązkowe)',type:'multi',def:['salonHall','kitchenHall','bedsHall','ensuite','masterQuiet','garageUtility','pantryKitchen','bathOverBath'],options:RULE_OPTS},
     {id:'salonMin',step:'reguly',label:'Salon z jadalnią – co najmniej (m², puste = auto)',type:'number',min:0,max:120,def:0,ph:'auto'},
     {id:'masterMin',step:'reguly',label:'Sypialnia główna – co najmniej (m², puste = auto)',type:'number',min:0,max:60,def:0,ph:'auto'},
     {id:'stairs',step:'uklad',label:'Schody',type:'cards',def:'straight',options:[['straight','Proste','jeden bieg – najtańsze, najmniej miejsca w szerokości'],['L','L ze spocznikiem','zakręt 90°, wygodne'],['U','Dwubiegowe U','zawracające, krótkie'],['spiral','Kręcone','mało miejsca, mniej wygodne']]},
@@ -107,7 +107,7 @@
     {id:'quietBed',group:'Akustyka',when:a=>one(a),make:(r,a)=>({type:'notAdjacent',severity:rl(a,'masterQuiet')?'hard':'soft',floor:'ground',a:'salon',b:'sypialnia1',label:'Sypialnia główna nie przy salonie (cisza)'})},
     {id:'quietMezz',group:'Akustyka',when:(a,P)=>P.has('pustka'),make:()=>({type:'notAdjacent',severity:'soft',floor:'upper',a:'sypialnia1',b:'pustka',label:'Sypialnia główna nie przy pustce (cisza)'})},
     {id:'techWall',group:'Instalacje',when:(a,P)=>P.has('tech'),make:()=>({type:'edge',severity:'medium',floor:'ground',room:'tech',edge:'any',label:'Techniczne przy ścianie zewnętrznej (czerpnia, wyrzut spalin)'})},
-    {id:'wetStack',group:'Instalacje',when:a=>!one(a),make:()=>({type:'overlapMin',severity:'soft',upperFloor:'upper',upperRoom:'lazienka',lowerFloor:'ground',lowerRooms:['wc','lazienka_p','tech','spizarnia','kuchnia','pralnia','wiatrolap','hol'],ratio:.6,label:'Łazienka piętra nad pomieszczeniami mokrymi / holem (krótkie piony)'})},
+    {id:'wetStack',group:'Instalacje',when:a=>!one(a),make:(r,a)=>({type:'overlapMin',severity:rl(a,'bathOverBath')?'hard':'medium',upperFloor:'upper',upperRoom:'lazienka',lowerFloor:'ground',lowerRooms:['wc','lazienka_p','tech','spizarnia','kuchnia','pralnia','wiatrolap','hol'],ratio:.6,label:'Łazienka piętra nad pomieszczeniami mokrymi / holem (krótkie piony)'})},
     {id:'mezzOver',group:'Antresola',when:(a,P)=>P.has('pustka'),make:()=>[{type:'overlapMin',severity:'hard',upperFloor:'upper',upperRoom:'pustka',lowerFloor:'ground',lowerRooms:['salon'],ratio:1,label:'Pustka (antresola) w całości nad salonem'},
       {type:'sharedEdgeMin',severity:'medium',floor:'upper',a:'pustka',b:'hol_gora',meters:1.5,label:'Antresola: z holu piętra widok na salon (min. 1,5 m)'}]},
     // ---------- reguły zaznaczone w kreatorze (twarde)

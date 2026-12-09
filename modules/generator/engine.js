@@ -112,8 +112,26 @@
       if(hallL&&hr)paintHall(g,grid[f],W,hr,inLeaf(f,hallL.id),hallL.hall,warn)}
     for(const f of floors)fillGaps(grid[f],W,H);
     const stairs=one?null:placeStairs(P,g,grid,W,H,leafRect);
-    const lay={W,H,grid,blocks,rooms,tp:tp.id,tpName:tp.name,stairs,warn,hT,g};
+    const lay={W,H,grid,blocks,rooms,tp:tp.id,tpName:tp.name,stairs,warn,hT,g,leafRect,leaves,assign};
     lay.openings=openingsFor(P,lay);return lay}
+  // piętro na zatwierdzonym parterze: parter bez zmian, piętro malowane od nowa w tych samych pasach (ściany nad ścianami),
+  // geny pomieszczeń piętra z g; schody i otwór w stropie – z parteru
+  function buildUpper(P,base,g){if(!base||P.one)return base;const {W,H,blocks,leafRect,rooms}=base,warn=[];
+    const leaves=blocks.map(b=>blockLeaves(b,UP)),assign={};
+    for(const r of rooms){if(r.f!==UP)continue;const t=T[r.type],zones=r.zones||t.zones||[],blk=r.blk||t.blk||'any';
+      const cand=leaves.flat().filter(L=>zones.includes(L.cls)&&(L.blk==='gar'?zones.includes('gar'):(L.blk==='*'||blk==='any'||L.blk===blk)));if(cand.length)assign[r.id]=cand[Math.floor(g.zone[r.id]*cand.length)].id}
+    const inLeaf=id=>rooms.filter(r=>r.f===UP&&assign[r.id]===id).sort((a,b)=>g.ord[a.id]-g.ord[b.id]);
+    const grid={[LO]:base.grid[LO].slice(),[UP]:new Array(W*H).fill(OUT)},arr=grid[UP];
+    for(const b of blocks){if(b.blk==='gar')continue;const Ls=leaves[blocks.indexOf(b)],hallL=Ls.find(L=>L.hall),hr=hallL&&leafRect[UP+':'+hallL.id];
+      if(hr)for(let y=hr.y;y<hr.y+hr.h;y++)for(let x=hr.x;x<hr.x+hr.w;x++)arr[y*W+x]=null;
+      const mode=k=>{const v=g.tr?.[UP+k]??0;return v<.4?null:v<.7?'front':'garden'};
+      for(const L of Ls){if(L.hall)continue;const r=leafRect[UP+':'+L.id];if(!r||r.w<=0||r.h<=0)continue;const rs=inLeaf(L.id);
+        if(!rs.length){for(let y=r.y;y<r.y+r.h;y++)for(let x=r.x;x<r.x+r.w;x++)arr[y*W+x]=null;continue}
+        const ext=hr&&hr.w>=hr.h?{first:mode(0)===L.cls?hr.h:0,last:mode(1)===L.cls?hr.h:0}:{first:0,last:0};paintBand(g,arr,W,r,rs,hr||null,ext)}
+      if(hallL&&hr)paintHall(g,arr,W,hr,inLeaf(hallL.id),hallL.hall,warn)}
+    fillGaps(arr,W,H);
+    let stairs=null;if(base.stairs){const up=base.stairs._cells.upper;stairs={...base.stairs,fit:base.stairs.fitLow!==false&&up.every(([x,y])=>['hol_gora','pustka'].includes(arr[y*W+x]))};for(const [x,y] of up)arr[y*W+x]='schody'}
+    const lay={...base,grid,stairs,warn:[...base.warn.filter(w=>w!=='hall-short'),...warn],g:{...base.g,...g,base:undefined},gu:g,_st:undefined};lay.openings=openingsFor(P,lay);return lay}
   function fillGaps(arr,W,H){for(let pass=0;pass<60;pass++){let left=0;const nx=arr.slice();for(let i=0;i<arr.length;i++){if(arr[i]!==null)continue;const x=i%W,y=(i-x)/W,cnt={};
       for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){const a=x+dx,b=y+dy;if(a<0||b<0||a>=W||b>=H)continue;const v=arr[b*W+a];if(v&&v!==OUT&&v!=='schody'&&v!=='pustka')cnt[v]=(cnt[v]||0)+1}
       const best=Object.entries(cnt).sort((p,q)=>q[1]-p[1])[0];if(best)nx[i]=best[0];else left++}for(let i=0;i<arr.length;i++)arr[i]=nx[i];if(!left)break}
@@ -160,11 +178,12 @@
     const cand=[];for(const rot of [0,90,180,270]){const F=stairFoot(type,rot);if(!F)continue;
       for(let y=0;y<H;y++)for(let x=0;x<W;x++){let ok=true;for(const [dx,dy] of F.lower){const cx=x+dx,cy=y+dy;if(cx<0||cy<0||cx>=W||cy>=H||!lowOk.includes(grid[LO][cy*W+cx])){ok=false;break}}if(!ok)continue;
         for(const [dx,dy] of F.upper){const cx=x+dx,cy=y+dy;if(!upOk.includes(grid[UP][cy*W+cx])){ok=false;break}}if(ok)cand.push({x,y,rot,F})}}
-    let pick,fit=true;if(cand.length)pick=cand[Math.min(cand.length-1,Math.floor(g.st*cand.length))];
-    else{fit=false;const F=stairFoot(type,0)||{d:{width:.9,risers:16,tread:.27},lower:[],upper:[]},hr=Object.entries(leafRect).find(([k])=>k.startsWith(LO+':')&&/H$/.test(k))?.[1]||{x:0,y:0};pick={x:hr.x,y:hr.y,rot:0,F}}
+    let fitLow=true;if(!cand.length)for(const rot of [0,90,180,270]){const F=stairFoot(type,rot);if(!F)continue;for(let y=0;y<H;y++)for(let x=0;x<W;x++){let ok=true;for(const [dx,dy] of F.lower){const cx=x+dx,cy=y+dy;if(cx<0||cy<0||cx>=W||cy>=H||!lowOk.includes(grid[LO][cy*W+cx])){ok=false;break}}if(ok&&F.upper.every(([dx,dy])=>{const cx=x+dx,cy=y+dy;return cx>=0&&cy>=0&&cx<W&&cy<H&&grid[UP][cy*W+cx]!==OUT}))cand.push({x,y,rot,F,loose:true})}}
+    let pick,fit=true;if(cand.length){pick=cand[Math.min(cand.length-1,Math.floor(g.st*cand.length))];if(pick.loose)fit=false}else fitLow=false;
+    if(!pick){fit=false;const F=stairFoot(type,0)||{d:{width:.9,risers:16,tread:.27},lower:[],upper:[]},hr=Object.entries(leafRect).find(([k])=>k.startsWith(LO+':')&&/H$/.test(k))?.[1]||{x:0,y:0};pick={x:hr.x,y:hr.y,rot:0,F}}
     const F=pick.F,st={id:'st1',type,rot:pick.rot,width:F.d.width,risers:F.d.risers,tread:F.d.tread,turn:'left',x:pick.x,y:pick.y,under:A.stairsUnder==='closed'?'closed':'open'};
     const lower=F.lower.map(([dx,dy])=>[pick.x+dx,pick.y+dy]).filter(([cx,cy])=>cx>=0&&cy>=0&&cx<W&&cy<H),upper=F.upper.map(([dx,dy])=>[pick.x+dx,pick.y+dy]).filter(([cx,cy])=>cx>=0&&cy>=0&&cx<W&&cy<H);
-    for(const [cx,cy] of upper)grid[UP][cy*W+cx]='schody';st._cells={lower,upper};st.fit=fit;st.place=place;return st}
+    for(const [cx,cy] of upper)grid[UP][cy*W+cx]='schody';st._cells={lower,upper};st.fit=fit&&fitLow;st.fitLow=fitLow;st.place=place;return st}
 
   // ---------- jeden przebieg po siatce: biegi wspólnych ścian (para pomieszczeń) i ścian zewnętrznych (pomieszczenie + strona)
   function edgesOf(arr,W,H){const pair={},ext={},at=(x,y)=>x<0||y<0||x>=W||y>=H?OUT:arr[y*W+x];
@@ -258,12 +277,12 @@
     contiguousAll:(X,c)=>{const bad=Object.keys(X.S.rooms).filter(id=>!contiguous(X.arr,X.W,X.H,id));return {g:bad.length?0:1,d:bad.map(X.name).join(', ')}},
     fullPainted:()=>({g:1}),
     hallShare:(X,c)=>{const hid=c.floor===UP?'hol_gora':'hol',h=X.R(hid)?.area||0,tot=Object.entries(X.S.rooms).filter(([k])=>k!=='pustka'&&k!=='schody').reduce((a,[,r])=>a+r.area,0),sh=tot?h/tot:0;return {g:sh<=+c.max?1:Math.max(-3,1-(sh-c.max)*12),d:Math.round(sh*100)+'%'}},
-    areaFit:(X,c)=>{let got=0,want=0;const k=r=>r.f===UP&&X.P.A.storeys==='attic'?.9:1;for(const r of X.rooms){want+=r.area;got+=(X.RR(r)?.area||0)*k(r)}const dev=want?got/want-1:0;return {g:Math.abs(dev)<=+c.tol?1:Math.max(-4,1-(Math.abs(dev)-c.tol)*6),d:(dev>=0?'+':'')+Math.round(dev*100)+'%'}},
+    areaFit:(X,c)=>{let got=0,want=0;const k=r=>r.f===UP&&X.P.A.storeys==='attic'?.9:1;for(const r of X.rooms){if(X.only==='ground'&&r.f!==LO)continue;want+=r.area;got+=(X.RR(r)?.area||0)*k(r)}const dev=want?got/want-1:0;return {g:Math.abs(dev)<=+c.tol?1:Math.max(-4,1-(Math.abs(dev)-c.tol)*6),d:(dev>=0?'+':'')+Math.round(dev*100)+'%'}},
     roomShapes:(X,c)=>{let bad=0;const worst=[];for(const r of X.rooms){const s=X.RR(r),t=tOf(r);if(!s||t.void)continue;const asp=Math.max(s.bw,s.bh)/Math.min(s.bw,s.bh),b=Math.max(0,asp-(t.asp||2.5))/(t.asp||2.5)+Math.max(0,(+c.fill||.92)-s.fill)*2;if(b>.02){bad+=b;worst.push(r.name)}}
       return {g:Math.max(0,1-bad*.8),d:worst.slice(0,3).join(', ')}},
     compact:(X,c)=>{const v=X.compact();return {g:v<=+c.max?1:Math.max(0,1-(v-c.max)/c.max*3),d:fmt(v)}},
     floorsBalance:(X,c)=>{const k=f=>{let got=0,want=0;const s=f===UP&&X.P.A.storeys==='attic'?.9:1;for(const r of X.rooms)if(r.f===f){want+=r.area;got+=(X.RR(r)?.area||0)*s}return want?got/want:1},d=Math.abs(k(LO)-k(UP));return {g:d<=+c.tol?1:Math.max(0,1-(d-c.tol)*4),d:'parter '+Math.round(k(LO)*100)+'%, piętro '+Math.round(k(UP)*100)+'%'}},
-    stairsFit:(X)=>({g:X.lay.stairs&&X.lay.stairs.fit?1:0}),
+    stairsFit:(X)=>({g:X.lay.stairs&&(X.only==='ground'?X.lay.stairs.fitLow!==false:X.lay.stairs.fit)?1:0}),
     // pomieszczenie na rogu: ściany zewnętrzne z co najmniej dwóch stron (min. 1 m każda)
     // wejście do pomieszczenia z jednego z wymienionych (np. z holu albo wiatrołapu)
     doorFrom:(X,c)=>{const l=Math.max(0,...(c.from||[]).map(a=>X.doorLen(a,c.room,c.types||['door'])));return {g:l>=+c.meters-.01?1:0,d:fmt(l)+' m'}},
@@ -274,29 +293,34 @@
     // powierzchnia użytkowa całego domu w widełkach (poddasze liczone jak w areaFit – 90%)
     areaRange:(X,c)=>{let t=0;for(const f of X.P.floors){const S=X.lay._st?.[f];if(!S)continue;const k=f===UP&&X.P.A.storeys==='attic'?.9:1;for(const [id,r] of Object.entries(S.rooms))if(id!=='pustka'&&id!=='schody'&&id!=='garaz')t+=r.area*k}
       const lo=+c.min||0,hi=+c.max||1e9,g=t<lo?Math.max(0,1-(lo-t)/lo*4):t>hi?Math.max(0,1-(t-hi)/hi*4):1;return {g,d:fmt(t,0)+' m²'}}};
-  function evaluate(P,lay,conds){const {W,H,grid}=lay,res=[],ST={};for(const f of P.floors)ST[f]=lay._st?.[f]||stats(grid[f],W,H);
+  // only: 'ground' – zasady parteru (etap parteru), 'upper' – zasady piętra i między kondygnacjami (etap piętra)
+  function evaluate(P,lay,conds,only){const {W,H,grid}=lay,res=[],ST={};for(const f of P.floors)ST[f]=lay._st?.[f]||stats(grid[f],W,H);
     const roomF={};for(const r of lay.rooms)roomF[r.id]=r.f;
     const graphs={},graphOf=f=>graphs[f]||(graphs[f]=(()=>{const G={};for(const o of lay.openings[f]||[]){if(!['door','opening'].includes(o.t))continue;const [bx,by]=o.b;if(bx<0||by<0||bx>=W||by>=H)continue;
       const a=grid[f][o.a[1]*W+o.a[0]],b=grid[f][by*W+bx];if(!b||b===OUT)continue;(G[a]=G[a]||new Set()).add(b);(G[b]=G[b]||new Set()).add(a)}
       // otwór schodów łączy się z holem piętra
       if(f===UP){(G.hol_gora=G.hol_gora||new Set()).add('schody');(G.schody=G.schody||new Set()).add('hol_gora')}return G})());
     let comp=null;
+    const GLOBAL_UP=['areaRange','floorsBalance'];
     for(const c0 of conds||P.conditions){if(c0.enabled===false)continue;const c={...c0};if(c.floor==='auto')c.floor=roomF[c.room||c.a]||LO;const f=c.floor||c.upperFloor||LO,S=ST[f]||ST[LO];
-      const X={P,lay,grid,W,H,S,arr:grid[f]||grid[LO],rooms:lay.rooms,R:id=>S.rooms[id],RR:r=>ST[r.f]?.rooms[r.id],side:e=>e==='any'?'any':P.canOf[EN[e]],shared:(a,b)=>S.shared[[a,b].sort().join('|')]||0,
+      // etap parteru: zasady piętra liczą się lekko (aux) – parter ma pozwolić na dobre piętro, ale wynik etapu to sam parter
+      const aux=only==='ground'&&!!(c.upperFloor||c.floor===UP||GLOBAL_UP.includes(c.type));
+      if(only==='upper'&&!(c.upperFloor||c.floor===UP||GLOBAL_UP.includes(c.type)||c.type==='stairsFit'||c.type==='areaFit'))continue;
+      const X={P,lay,grid,W,H,S,only,arr:grid[f]||grid[LO],rooms:lay.rooms,R:id=>S.rooms[id],RR:r=>ST[r.f]?.rooms[r.id],side:e=>e==='any'?'any':P.canOf[EN[e]],shared:(a,b)=>S.shared[[a,b].sort().join('|')]||0,
         name:id=>lay.rooms.find(r=>r.id===id)?.name||(id==='hol'||id==='hol_gora'?'hol':id),pass:id=>id==='hol'||id==='hol_gora'||id==='schody'||!!T[lay.rooms.find(r=>r.id===id)?.type]?.pass,graph:()=>graphOf(f),served:(b,a)=>{const r=lay.rooms.find(x=>x.id===b);return !!r&&(r.door||T[r.type]?.door||[])[0]===a},
         doorLen:(a,b,types)=>{let n=0;for(const o of lay.openings[f]||[]){if(!types.includes(o.t))continue;const [bx,by]=o.b;const p=grid[f][o.a[1]*W+o.a[0]],q=bx<0||by<0||bx>=W||by>=H?OUT:grid[f][by*W+bx];if(p===a&&q===b||p===b&&q===a)n++}return n*C},
         compact:()=>comp!=null?comp:(comp=(()=>{let per=0,n=0;const g0=grid[LO];for(let y=0;y<H;y++)for(let x=0;x<W;x++){if(g0[y*W+x]===OUT)continue;n++;for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){const a=x+dx,b=y+dy;if(a<0||b<0||a>=W||b>=H||g0[b*W+a]===OUT)per++}}return n?(per*C)**2/(n*C2):99})())};
       const fn=CHECKS[c.type];let r={g:1,d:''};try{r=fn?fn(X,c):{g:1,d:'nieznany typ'}}catch(e){r={g:0,d:'błąd: '+e.message}}
-      res.push({c:c0,floor:c.floor,ok:r.g>=.999,g:r.g,detail:r.d||'',w:SEV_W[c.severity]||4})}
+      res.push({c:c0,floor:c.floor,ok:r.g>=.999,g:r.g,detail:r.d||'',w:(SEV_W[c.severity]||4)*(aux?.35:1),aux})}
     // pomieszczenie, którego nie udało się umieścić – zawsze duża kara
     let pen=res.reduce((a,x)=>a+(x.ok?0:x.w*(x.c.severity==='hard'?.5+.5*(1-x.g):1-x.g)),0);const missing=lay.rooms.filter(r=>!ST[r.f]?.rooms[r.id]);pen+=missing.length*15;if(lay.warn.includes('hall-short'))pen+=4;
-    const hard=res.filter(x=>x.c.severity==='hard'),score=Math.round(Math.max(0,10-pen/6)*10)/10;
-    return {pen,res,score,missing,hardOk:hard.filter(x=>x.ok).length,hardN:hard.length,okN:res.filter(x=>x.ok).length,n:res.length,stats:ST}}
+    const main=res.filter(x=>!x.aux),hard=main.filter(x=>x.c.severity==='hard'),score=Math.round(Math.max(0,10-pen/6)*10)/10;
+    return {pen,res,score,missing,hardOk:hard.filter(x=>x.ok).length,hardN:hard.length,okN:main.filter(x=>x.ok).length,n:main.length,stats:ST}}
 
   // ---------- algorytm genetyczny (losowe ziarno = za każdym razem inne domy)
   function createRun(P,opts){opts=opts||{};const seed=opts.seed!=null?opts.seed:Math.floor(Math.random()*2**31),R=rnd(seed),N=opts.pop||60,ELITE=Math.max(2,Math.round(N*.06)),conds=opts.conditions||P.conditions;
     // fix – stałe geny kształtu dla tego przebiegu (np. odbicie, wyrównanie skrzydła L) – różne przebiegi dają różne bryły
-    const evalG=g0=>{const g=opts.fix?Object.assign(g0,opts.fix):g0;let lay=null;try{lay=build(P,g)}catch(e){lay=null}if(!lay)return {g,pen:1e9};const ev=evaluate(P,lay,conds);return {g,lay,ev,pen:ev.pen}};
+    const B=opts.build||(g=>build(P,g)),evalG=g0=>{const g=opts.fix?Object.assign(g0,opts.fix):g0;let lay=null;try{lay=B(g)}catch(e){lay=null}if(!lay)return {g,pen:1e9};const ev=evaluate(P,lay,conds,opts.only);return {g,lay,ev,pen:ev.pen}};
     let pop=[];for(let i=0;i<N;i++)pop.push(evalG(opts.from&&i<N/2?mutate(opts.from,P,R,i?.35:0):randomGenome(P,R)));pop.sort((a,b)=>a.pen-b.pen);
     let gen=0;const hist=[],pick=()=>{let b=null;for(let i=0;i<3;i++){const c=pop[Math.floor(R()*pop.length)];if(!b||c.pen<b.pen)b=c}return b};
     function step(){gen++;const next=pop.slice(0,ELITE),rate=.12+.2*Math.max(0,1-gen/40);
@@ -371,5 +395,5 @@
       structure:{chimney:[],partUp:'masonry12',partLo:'masonry',roof:barn||RS==='flat'?'sheet':'ceramic',snow:2,soil:'avg'},furniture:{ground:[],upper:[]},outdoorStructures:outdoor,elevationSettings:elev,stairs,...decisions,...(roof?{roof}:{}),
       generator:{answers:A,template:lay.tp,genome:lay.g,rules:(conds||P.conditions).filter(c=>!KNOWN.has(c.type))}}}
 
-  global.HouserGen={T,KNOWN,CHECKS,answers,program,conditions,build,evaluate,createRun,run,toProject,stats,randomGenome,mutate,cross};
+  global.HouserGen={T,KNOWN,CHECKS,answers,buildUpper,program,conditions,build,evaluate,createRun,run,toProject,stats,randomGenome,mutate,cross};
 })(typeof window!=='undefined'?window:globalThis);

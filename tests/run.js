@@ -381,6 +381,12 @@ const base=JSON.parse(fs.readFileSync(path.join(ROOT,'examples','uklad-domu-v7.j
   const p=GN.toProject(P,L,'S',P.conditions);ok(p.stairs[0].type==='L'&&p.stairs[0].under==='closed','kreator: rodzaj schodów i zabudowa w projekcie');
   ok(P.conditions.some(c=>c.rule==='entryHall'&&c.severity==='hard')&&P.conditions.some(c=>c.type==='edgeAny'&&c.room==='salon'&&c.severity==='medium')&&P.conditions.some(c=>c.type==='avoidEdge'),'kreator: wiatrołap–hol twardo, strony świata jako preferencje');
   const Q=GN.program({storeys:'1',shape:'L',garage:'1'}),a=GN.createRun(Q,{seed:1,pop:12,fix:{mirror:true,la:false}});for(let i=0;i<3;i++)a.step();ok(a.pop().every(x=>x.g.mirror===true&&x.g.la===false),'kreator: przebieg ze stałymi genami bryły');}
+ // projektowanie etapami: najpierw parter (zasady parteru), potem piętro na zatwierdzonym parterze
+ {const P=GN.program(W.HouserWizard.spec({storeys:'attic',extras:['pantry','dress','laundry','mezz'],stairs:'L'})),R1=GN.createRun(P,{seed:1,pop:40,only:'ground'});for(let i=0;i<25;i++)R1.step();const b1=R1.best;
+  ok(b1.ev.res.filter(r=>!r.aux).every(r=>!(r.c.upperFloor||r.c.floor==='upper')),'etapy: przy parterze liczą się zasady parteru ('+b1.ev.hardOk+'/'+b1.ev.hardN+')');
+  const R2=GN.createRun(P,{seed:2,pop:40,only:'upper',from:b1.g,build:g=>GN.buildUpper(P,b1.lay,g)});for(let i=0;i<25;i++)R2.step();const b2=R2.best;
+  ok(JSON.stringify(b2.lay.grid.ground)===JSON.stringify(b1.lay.grid.ground)&&b2.lay.grid.upper.includes('schody')&&b2.lay.grid.upper.includes('pustka'),'etapy: piętro na zatwierdzonym parterze (parter bez zmian, schody, antresola)');
+  ok(b2.ev.hardOk>=b2.ev.hardN-2,'etapy: piętro spełnia zasady ('+b2.ev.hardOk+'/'+b2.ev.hardN+')');}
  const P=GN.program({storeys:'attic'}),Z=GN.run(P,{seed:3,pop:20,gens:4}),f=GN.run(P,{seed:3,pop:20,gens:4,conditions:P.conditions.map(c=>c.type==='hallShare'?{...c,enabled:false}:c)});ok(f.best.ev.res.every(r=>r.c.type!=='hallShare'),'generator: wyłączony warunek nie jest liczony');}
 
 // ---------- składnia: każdy skrypt strony (pliki .js i <script> w .html) musi się dać sparsować
