@@ -1,5 +1,5 @@
 // Zagęszczenie siatki projektu (np. 0,5 m -> 0,25 m): każda kratka dzieli się na k × k mniejszych.
-// Przeliczane są wszystkie dane zapisane w kratkach: rzut, otwory (z wariantami), komin, schody, balkony, tarasy,
+// Przeliczane są wszystkie dane zapisane w kratkach: rzut, otwory (z wariantami), ściany, komin, schody, balkony, tarasy,
 // belki / słupy / rodzaje ścian (Konstrukcja), urządzenia grzewcze, piwnica. Dane w metrach (meble, lampy,
 // kanały, działka, punkty widoku) zostają bez zmian. Dom po zagęszczeniu ma te same wymiary i te same wyniki.
 // HouserGrid.refine(project, k=2) -> nowy projekt; HouserGrid.canRefine(project, k) -> bool
@@ -18,6 +18,7 @@
     for(const f of Object.keys(p.openings||{})){const o=p.openings[f]||{},v=p.openingVariants?.[f]||{},n={},nv={};
       for(const [key,t] of Object.entries(o))for(const e of edge(key)){n[e]=t;if(v[key])nv[e]=JSON.parse(JSON.stringify(v[key]))}
       p.openings[f]=n;if(p.openingVariants)p.openingVariants[f]=nv}
+    for(const f of Object.keys(p.walls||{})){const o=p.walls[f]||{},n={};for(const [key,t] of Object.entries(o))for(const e of edge(key))n[e]=t;p.walls[f]=n} // ściany z Układu pomieszczeń
     const S=p.structure;if(S){if(Array.isArray(S.chimney))S.chimney=S.chimney.flatMap(i=>{const x=i%W,y=Math.floor(i/W);return cells([x,y]).map(([a,b])=>b*W2+a)});
       if(Array.isArray(S.beams))S.beams=S.beams.map(b=>({...b,line:+b.line*k,from:+b.from*k,to:+b.to*k+k-1}));
       if(Array.isArray(S.columns))S.columns=S.columns.map(c=>({...c,x:+c.x*k,y:+c.y*k}));

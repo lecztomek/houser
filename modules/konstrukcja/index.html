@@ -78,7 +78,7 @@ tr.sum td{font-weight:800;border-top:2px solid var(--hs-line)}
   </div>
   <div class="section">
     <h3>Podciągi i słupy</h3>
-    <div class="tools"><button class="hs-btn" data-tool="beam">＋ Podciąg</button><button class="hs-btn" data-tool="column">＋ Słup</button><button class="hs-btn" data-tool="wall">Ściana lekka / nośna</button><button class="hs-btn" data-tool="erase">Usuń</button></div>
+    <div class="tools"><button class="hs-btn" data-tool="beam">＋ Podciąg</button><button class="hs-btn" data-tool="column">＋ Słup</button><button class="hs-btn" data-tool="erase">Usuń</button></div>
     <p class="hint" id="toolHint">Wybierz narzędzie i kliknij na rzucie parteru.</p>
     <div id="elems"></div>
   </div>
@@ -86,6 +86,7 @@ tr.sum td{font-weight:800;border-top:2px solid var(--hs-line)}
     <h3>Jak liczymy</h3>
     <p class="hint">Rozpiętość stropu w każdej kratce to odległość między ścianami parteru (zewnętrznymi i wewnętrznymi; drzwi w ścianie nie przeszkadzają, otwarte przejście – tak) w krótszym kierunku. Zwykła płyta żelbetowa lub strop gęstożebrowy – do ok. 6 m; do 7,5 m – grubsza płyta albo podciąg; dalej – podciąg i słup.</p>
     <p class="hint" style="margin-top:8px">Ściana zewnętrzna piętra bez ściany pod spodem wymaga podciągu; ściany działowe na stropie muszą być lekkie. Otwór od 3 m – wzmocnione nadproże, od 4,5 m – belka. Krokwie do ok. 4,5 m bez podparcia, do ok. 6,5 m z jętkami, dłuższe – płatwie na słupach albo wiązary.</p>
+    <p class="hint" style="margin-top:8px"><b>Ściany nośne / działowe</b> rysujesz teraz w module <b>Układ pomieszczeń</b> (narzędzie Ściany: nośna 25, działowa 12, g-k 10, brak ściany) – tutaj widać, które podpierają strop.</p>
     <p class="hint" style="margin-top:8px">Obciążenia (PN-EN 1991, uproszczone): ciężar stropu, warstw podłogi i ścianek działowych piętra (lekkie g-k ok. 0,5 kN/m², murowane – wg ciężaru ścianki), użytkowe 1,5 kN/m²; obliczeniowe: stałe × 1,35, zmienne × 1,5. Cięższe ścianki = krótsza dopuszczalna rozpiętość stropu. Podciąg: moment M = w·L²/8, przekrój żelbetowy (C25/30) albo stalowy HEB (S235, ugięcie L/250). Słup: siła z podciągów, stopa wg nośności gruntu. Ściany parteru: dach ze śniegiem, ściany, strop – szerokość ławy fundamentowej.</p>
     <p class="hint" style="margin-top:8px">Koszty orientacyjne z robocizną – trafiają do Wyceny jako „Wzmocnienia konstrukcji”.</p>
   </div>
@@ -95,6 +96,7 @@ tr.sum td{font-weight:800;border-top:2px solid var(--hs-line)}
 <script src="../../shared/house-model.js"></script>
 <script src="../../shared/openings.js"></script>
 <script src="../../shared/grid.js"></script>
+<script src="../../shared/walls.js"></script>
 <script src="../../shared/project-store.js"></script>
 <script src="../../shared/balconies.js"></script>
 <script src="../../shared/quantities.js"></script>

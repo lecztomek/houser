@@ -144,6 +144,15 @@ const base=JSON.parse(fs.readFileSync(path.join(ROOT,'examples','uklad-domu-v7.j
  const c0=W.HouserCost.compute(sj),c1=W.HouserCost.compute(g),r=c1.rows.find(x=>x.id==='glasswalls');
  ok(r&&r.value>0&&!c0.rows.some(x=>x.id==='glasswalls')&&c1.total>c0.total,'ścianka szklana: pozycja w wycenie tylko gdy jest');
  const K=W.HouserStructure.evaluate(g);ok(K.hWall('ground',3,13)==='glass'&&!K.supH(3,13),'ścianka szklana: nienośna (nie podpiera stropu)');
+
+ // ściany narysowane w Układzie pomieszczeń: nośna w środku pokoju skraca rozpiętość stropu, działowa nie; 'none' usuwa ścianę; siatka 0,25 m je przelicza
+ {const z=JSON.parse(fs.readFileSync(path.join(ROOT,'examples','zefir-2.json'),'utf8')),K0=W.HouserStructure.evaluate(z),Wd=K0.W;let bi=0;K0.span.forEach((v,i)=>{if(v&&v.s>(K0.span[bi]?.s||0))bi=i});
+  const bx=bi%Wd,by=Math.floor(bi/Wd),rid=z.state.ground[bi],mk=t=>{const p2=JSON.parse(JSON.stringify(z));p2.walls={ground:{}};for(let y=0;y<K0.H;y++)if(z.state.ground[y*Wd+bx]===rid)p2.walls.ground['v:'+bx+':'+y]=t;return p2};
+  const Kn=W.HouserStructure.evaluate(mk('n25')),Kp=W.HouserStructure.evaluate(mk('p12'));
+  ok(Kn.span[bi].s<K0.span[bi].s-.3&&Math.abs(Kp.span[bi].s-K0.span[bi].s)<1e-9&&Kn.supV(bx,by)&&!Kp.supV(bx,by),'ściany: nośna w pokoju skraca rozpiętość stropu ('+K0.span[bi].s.toFixed(2)+' → '+Kn.span[bi].s.toFixed(2)+' m), działowa nie');
+  const r=W.HouserGrid.refine(mk('n25'),2);ok(Object.keys(r.walls.ground).length===2*Object.keys(mk('n25').walls.ground).length,'ściany: przeliczane przy zagęszczaniu siatki');
+  const g2=JSON.parse(JSON.stringify(sj)),K1=W.HouserStructure.evaluate(g2),ek=Object.keys(g2.openings.ground||{}).length;let key=null;for(let y=1;y<K1.H&&!key;y++)for(let x=0;x<K1.W;x++)if(K1.hWall('ground',x,y)==='int'){key='h:'+x+':'+y;break}
+  g2.walls={ground:{[key]:'none'}};const [,kx,ky]=key.split(':').map(Number);ok(W.HouserStructure.evaluate(g2).hWall('ground',kx,ky)===null,'ściany: „brak ściany” usuwa ścianę między pomieszczeniami ('+key+')')}
  const A0=W.HouserAcoustics.evaluate(sj),A1=W.HouserAcoustics.evaluate(g),pk=A=>(A.quiet.find(x=>/pok/i.test(x.name))||{}).score;
  ok(pk(A1)!=null&&pk(A1)<=pk(A0),'ścianka szklana: gorsza akustyka niż ściana ('+pk(A0)+' → '+pk(A1)+')');
  ok(!W.HouserOpenings.walkable(g,'ground','h:3:13'),'ścianka szklana: nie da się przez nią przejść');}

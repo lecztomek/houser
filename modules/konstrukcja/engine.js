@@ -46,14 +46,15 @@
     const O=f=>project.openings?.[f]||{};
     const hasUp=q.net[up]>0;
     // ściana na krawędzi: zewnętrzna (dom / na zewnątrz) albo między różnymi pomieszczeniami bez otwartego przejścia
+    const WT=(f,key)=>global.HouserWalls?HouserWalls.at(project,f,key):null;
     const wallAt=(f,ax,ay,bx,by,key)=>{const A=occ(f,ax,ay),B=occ(f,bx,by);if(A!==B)return f===up&&((A&&hole(ax,ay))||(B&&hole(bx,by)))?null:'ext';if(!A)return null;
-      if(f===up&&(hole(ax,ay)||hole(bx,by)))return null;const va=id(f,ax,ay),vb=id(f,bx,by);if(va===vb)return null;const ot=O(f)[key];return ot==='opening'?null:ot==='glass'?'glass':'int'}; // 'glass' – ścianka szklana: lekka, nienośna
+      if(f===up&&(hole(ax,ay)||hole(bx,by)))return null;const wt=WT(f,key);if(wt==='none')return null;const va=id(f,ax,ay),vb=id(f,bx,by);if(va===vb)return wt?'int':null;const ot=O(f)[key];return ot==='opening'?null:ot==='glass'?'glass':'int'}; // ściany z Układu pomieszczeń: 'none' = brak ściany, ściana w środku pomieszczenia też jest ścianą // 'glass' – ścianka szklana: lekka, nienośna
     const vWall=(f,x,y)=>wallAt(f,x-1,y,x,y,'v:'+x+':'+y),hWall=(f,x,y)=>wallAt(f,x,y-1,x,y,'h:'+x+':'+y);
     // krawędzie siatki zajęte przez podciągi (h:x:linia / v:linia:y) – podpierają strop jak ściana
     const beamKey=new Map();beams.forEach((b,i)=>{for(let a=+b.from;a<=+b.to;a++)beamKey.set(b.o==='h'?'h:'+a+':'+b.line:'v:'+b.line+':'+a,i)});
     const colAt=new Set(columns.map(p=>(+p.x)+','+(+p.y)));
     // ściana parteru nośna: zewnętrzna zawsze; wewnętrzna – murowana (domyślnie) albo oznaczona jako nośna; lekka nie podpiera stropu
-    const lightLo=key=>{const k=set.wallKind[key];return k?k==='light':set.partLo==='light'};
+    const lightLo=key=>{const k=set.wallKind[key]||(global.HouserWalls?HouserWalls.kind(project,lo,key):null);return k?k==='light':set.partLo==='light'}; // ręczne oznaczenie w Konstrukcji > rodzaj ściany narysowanej w Układzie > ustawienie ogólne
     const bearV=(x,y)=>{const t=vWall(lo,x,y);return t==='ext'||(t==='int'&&!lightLo('v:'+x+':'+y))},bearH=(x,y)=>{const t=hWall(lo,x,y);return t==='ext'||(t==='int'&&!lightLo('h:'+x+':'+y))};
     const supV=(x,y)=>bearV(x,y)||beamKey.has('v:'+x+':'+y),supH=(x,y)=>bearH(x,y)||beamKey.has('h:'+x+':'+y);
     // ---------- obciążenia stropu i dopuszczalna rozpiętość (zależy od ciężaru ścianek działowych na stropie)
