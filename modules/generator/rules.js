@@ -53,6 +53,10 @@
     {id:'rules',step:'reguly',label:'Reguły układu (zaznaczone są obowiązkowe)',type:'multi',def:['salonHall','kitchenHall','bedsHall','ensuite','masterQuiet','garageUtility','pantryKitchen'],options:RULE_OPTS},
     {id:'salonMin',step:'reguly',label:'Salon z jadalnią – co najmniej (m², puste = auto)',type:'number',min:0,max:120,def:0,ph:'auto'},
     {id:'masterMin',step:'reguly',label:'Sypialnia główna – co najmniej (m², puste = auto)',type:'number',min:0,max:60,def:0,ph:'auto'},
+    {id:'stairs',step:'uklad',label:'Schody',type:'cards',def:'straight',options:[['straight','Proste','jeden bieg – najtańsze, najmniej miejsca w szerokości'],['L','L ze spocznikiem','zakręt 90°, wygodne'],['U','Dwubiegowe U','zawracające, krótkie'],['spiral','Kręcone','mało miejsca, mniej wygodne']]},
+    {id:'stairsPlace',step:'uklad',label:'Gdzie schody',type:'choice',def:'hall',options:[['hall','w holu'],['salon','w salonie'],['any','gdzie pasuje']]},
+    {id:'stairsUnder',step:'uklad',label:'Pod schodami',type:'choice',def:'open',options:[['open','ażurowe (otwarte)'],['closed','zabudowane – schowek']]},
+    {id:'prefs',step:'uklad',label:'Strony świata (kreator stara się, ale nie wymusza)',type:'multi',def:['northUtil','salonSW','bedsES','kitchenNE'],options:[['northUtil','Garaż, techniczne, spiżarnia, łazienki – nie od południa'],['salonSW','Salon od południa albo zachodu'],['bedsES','Sypialnie od wschodu albo południa'],['kitchenNE','Kuchnia od północy albo wschodu']]},
     {id:'winStyle',step:'okna',label:'Styl okien',type:'cards',def:'barn',options:[['barn','Nowoczesna stodoła','przeszklony szczyt salonu od ogrodu, okna pod dach w szczytach, wąskie pionowe okna w ścianach bocznych'],
       ['glass','Przeszklenia od ogrodu','pokoje od ogrodu z oknami do podłogi, salon z szerokim HST'],['sparse','Oszczędnie od wejścia','od ulicy małe okna i naświetla, duże okna od ogrodu'],['classic','Klasyczne','równe okna na jednej linii nadproży']]},
     {id:'heat',step:'decyzje',label:'Ogrzewanie',type:'choice',def:'hp_air',options:[['hp_air','pompa ciepła powietrze–woda'],['hp_ground','pompa ciepła gruntowa'],['gas','kocioł gazowy kondensacyjny']]},
@@ -61,7 +65,7 @@
     {id:'std',step:'decyzje',label:'Standard wykończenia',type:'choice',def:'std',options:[['eco','ekonomiczny'],['std','standard'],['high','podwyższony']]}
   ];
   const STEPS=[['bryla','Bryła i metraż'],['program','Program'],['reguly','Reguły'],['okna','Okna'],['decyzje','Decyzje']];
-  const one=a=>a.storeys==='1',x=(a,k)=>(a.extras||[]).includes(k),rl=(a,k)=>(a.rules||[]).includes(k);
+  const one=a=>a.storeys==='1',x=(a,k)=>(a.extras||[]).includes(k),rl=(a,k)=>(a.rules||[]).includes(k),pf=(a,k)=>(a.prefs||[]).includes(k);
   // pomieszczenia z odpowiedzi; floor: 'ground' | 'upper' | 'night' (sypialnie: piętro albo parter w parterowym) | 'flex' (generator wybiera)
   const ROOMS=[
     {id:'wiatrolap',type:'wiatrolap',floor:'ground',area:()=>4.5},
@@ -116,6 +120,13 @@
     {id:'r:ensuite',group:'Reguły kreatora',when:(a,P)=>rl(a,'ensuite')&&P.has('lazienka2'),make:()=>({type:'openingBetween',severity:'hard',floor:'auto',a:'lazienka2',b:'sypialnia1',types:['door'],meters:.8,label:'Łazienka przy sypialni głównej – wejście z sypialni'})},
     {id:'r:masterGarden',group:'Reguły kreatora',when:a=>rl(a,'masterGarden'),make:(r,a)=>({type:'edge',severity:'hard',floor:'auto',room:'sypialnia1',edge:D[a.garden],label:'Sypialnia główna od ogrodu ('+PL[a.garden]+')'})},
     {id:'areaRange',group:'Powierzchnie',when:a=>a.areaMin>0||a.areaMax>0,make:(r,a)=>({type:'areaRange',gen:true,severity:'hard',min:a.areaMin,max:a.areaMax,label:'Powierzchnia użytkowa '+(a.areaMin?'od '+a.areaMin+' ':'')+(a.areaMax?'do '+a.areaMax+' ':'')+'m²'})},
+    // ---------- zawsze: wejście
+    {id:'entryHall',group:'Komunikacja',when:(a,P)=>P.has('wiatrolap'),make:()=>({type:'openingBetween',severity:'hard',floor:'ground',a:'wiatrolap',b:'hol',types:['door','opening'],meters:.8,label:'Wiatrołap łączy się z holem'})},
+    // ---------- strony świata (preferencje – ważne, nie twarde)
+    {id:'p:northUtil',group:'Strony świata',when:a=>pf(a,'northUtil'),each:r=>['garaz','tech','spizarnia','pralnia','lazienka','lazienka_p','wc'].includes(r.type),make:(r)=>({type:'avoidEdge',gen:true,severity:'medium',room:r.id,edges:['south'],label:r.name+': nie od południa (słońce dla pokoi)'})},
+    {id:'p:salonSW',group:'Strony świata',when:a=>pf(a,'salonSW'),make:()=>({type:'edgeAny',gen:true,severity:'medium',floor:'ground',room:'salon',edges:['south','west'],label:'Salon od południa albo zachodu'})},
+    {id:'p:bedsES',group:'Strony świata',when:a=>pf(a,'bedsES'),each:r=>r.type==='sypialnia',make:(r)=>({type:'edgeAny',gen:true,severity:'medium',room:r.id,edges:['east','south'],label:r.name+': od wschodu albo południa'})},
+    {id:'p:kitchenNE',group:'Strony świata',when:(a,P)=>pf(a,'kitchenNE')&&P.has('kuchnia'),make:()=>({type:'edgeAny',gen:true,severity:'medium',floor:'ground',room:'kuchnia',edges:['north','east'],label:'Kuchnia od północy albo wschodu'})},
     {id:'whole',group:'Kształt',make:(r,a,P)=>P.floors.map(f=>({type:'contiguousAll',severity:'hard',floor:f,label:(f==='ground'?'Parter':'Piętro')+': każde pomieszczenie w jednym kawałku'}))},
     {id:'reach',group:'Komunikacja',make:(r,a,P)=>P.floors.map(f=>({type:'reachableRooms',severity:'hard',floor:f,startRoom:f==='ground'?'wiatrolap':'hol_gora',rooms:['*'],types:['door','opening'],label:(f==='ground'?'Parter: od wejścia':'Piętro: od schodów')+' da się dojść do każdego pomieszczenia (nie przez sypialnię / łazienkę)'}))},
     // sens i oszczędność miejsca – typy generatora (gen:true; nie trafiają do modułu Warunki)

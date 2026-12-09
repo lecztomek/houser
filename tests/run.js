@@ -360,7 +360,7 @@ const base=JSON.parse(fs.readFileSync(path.join(ROOT,'examples','uklad-domu-v7.j
  // kreator: dom w stylu „białego L” – widełki metrażu, reguły zaznaczone jako twarde, dach z części, okna wg stylu, komplet decyzji
  {const A={storeys:'1',shape:'L',areaMin:180,areaMax:200,roofStyle:'barn',wingRoof:'flat',persons:4,beds:3,garage:'1',extras:['pantry','dress','laundry','bath2'],rules:['salonHall','kitchenHall','bedsHall','ensuite','masterQuiet','garageUtility','pantryKitchen'],winStyle:'barn'};
   const P=GN.program(A),hard=P.conditions.filter(c=>c.severity==='hard');ok(hard.some(c=>c.type==='doorFrom'&&c.room==='kuchnia')&&hard.some(c=>c.type==='openingBetween'&&c.a==='lazienka2')&&hard.some(c=>c.type==='areaRange'),'kreator: zaznaczone reguły są twarde');
-  const R=GN.run(P,{seed:2,pop:40,gens:25}),b=R.best,p=W.HouserGrid.normalize(GN.toProject(P,b.lay,'Kreator',P.conditions));
+  const R=GN.run(P,{seed:1,pop:60,gens:40}),b=R.best,p=W.HouserGrid.normalize(GN.toProject(P,b.lay,'Kreator',P.conditions));
   ok(b.ev.hardOk>=b.ev.hardN-1,'kreator: twarde reguły spełnione ('+b.ev.hardOk+'/'+b.ev.hardN+', ocena '+b.ev.score+')');
   const u=W.HouserQuantities.compute(p).usableTotal;ok(u>=170&&u<=210,'kreator: powierzchnia użytkowa w widełkach ('+u+' m²)');
   ok(p.elevationSettings.roofShape==='manual'&&p.roof.parts.some(q=>q.type==='gable'&&q.frame)&&p.roof.parts.some(q=>q.type==='flat')&&p.roof.parts.every(q=>q.cells.every(([x,y])=>x<p.grid.width&&y<p.grid.height)),'kreator: dach z części (stodoła + płaskie skrzydło) na siatce 0,25 m');
@@ -375,6 +375,12 @@ const base=JSON.parse(fs.readFileSync(path.join(ROOT,'examples','uklad-domu-v7.j
   const f=WZ.configure({storeys:'1',roofStyle:'flat',winStyle:'barn'});ok(f.spec.winStyle!=='barn'&&f.spec.wingRoof==='flat'&&f.hidden.has('wingRoof'),'kreator: dach płaski blokuje przeszklony szczyt i wymusza płaskie skrzydło');
   const again=WZ.configure(WZ.read(JSON.parse(JSON.stringify(s)))).spec;ok(JSON.stringify(again)===JSON.stringify(s),'kreator: plik założeń wczytany ponownie daje to samo');
   ok(GN.program(s).rooms.some(r=>r.id==='jadalnia'),'kreator: generator robi dom z pliku założeń');}
+ // schody wybrane w kreatorze (rodzaj, miejsce), wiatrołap–hol zawsze, strony świata jako preferencje, różne bryły w przebiegach
+ {const P=GN.program({storeys:'attic',stairs:'L',stairsPlace:'hall',stairsUnder:'closed'}),R=GN.run(P,{seed:4,pop:30,gens:12}),L=R.best.lay;
+  ok(L.stairs&&L.stairs.type==='L'&&L.stairs._cells.lower.length>4&&L.grid.upper.includes('schody'),'kreator: schody L wstawione ('+(L.stairs&&L.stairs.fit)+')');
+  const p=GN.toProject(P,L,'S',P.conditions);ok(p.stairs[0].type==='L'&&p.stairs[0].under==='closed','kreator: rodzaj schodów i zabudowa w projekcie');
+  ok(P.conditions.some(c=>c.rule==='entryHall'&&c.severity==='hard')&&P.conditions.some(c=>c.type==='edgeAny'&&c.room==='salon'&&c.severity==='medium')&&P.conditions.some(c=>c.type==='avoidEdge'),'kreator: wiatrołap–hol twardo, strony świata jako preferencje');
+  const Q=GN.program({storeys:'1',shape:'L',garage:'1'}),a=GN.createRun(Q,{seed:1,pop:12,fix:{mirror:true,la:false}});for(let i=0;i<3;i++)a.step();ok(a.pop().every(x=>x.g.mirror===true&&x.g.la===false),'kreator: przebieg ze stałymi genami bryły');}
  const P=GN.program({storeys:'attic'}),Z=GN.run(P,{seed:3,pop:20,gens:4}),f=GN.run(P,{seed:3,pop:20,gens:4,conditions:P.conditions.map(c=>c.type==='hallShare'?{...c,enabled:false}:c)});ok(f.best.ev.res.every(r=>r.c.type!=='hallShare'),'generator: wyłączony warunek nie jest liczony');}
 
 // ---------- składnia: każdy skrypt strony (pliki .js i <script> w .html) musi się dać sparsować

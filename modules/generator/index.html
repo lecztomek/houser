@@ -80,10 +80,10 @@ details.adv{margin-top:22px;background:#fff;border:1px solid var(--hs-line);bord
 <script>
 const $=id=>document.getElementById(id),esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const fmt=(v,d=1)=>(Math.round(v*10**d)/10**d).toLocaleString('pl-PL',{minimumFractionDigits:d,maximumFractionDigits:d});
-const G=HouserGen,RU=HouserGenRules,KEY='houser:generator:v3';
-let S={answers:{},i:0},P=null,vars=[],sel=-1,busy=false;
-try{const o=JSON.parse(localStorage.getItem(KEY)||'null');if(o)S={answers:o.answers||{},i:+o.i||0}}catch(_){}
-const persist=()=>{try{localStorage.setItem(KEY,JSON.stringify({answers:S.answers,i:S.i}))}catch(_){}};
+const G=HouserGen,RU=HouserGenRules,KEY='houser:generator:v4';
+let S={answers:{},i:0,g:null},P=null,vars=[],sel=-1,busy=false;
+try{const o=JSON.parse(localStorage.getItem(KEY)||'null');if(o)S={answers:o.answers||{},i:+o.i||0,g:o.g||null}}catch(_){}
+const persist=()=>{try{localStorage.setItem(KEY,JSON.stringify({answers:S.answers,i:S.i,g:S.g}))}catch(_){}};
 // silnik kreatora: odpowiedzi + zależności -> plik założeń (spec), ukryte / zablokowane / wymuszone opcje
 const WZ=HouserWizard;let CF=WZ.configure(S.answers);
 const A=()=>CF.spec,set=(k,v)=>{S.answers[k]=v;CF=WZ.configure(S.answers);persist();draw()};
@@ -105,6 +105,10 @@ const PIC={
   wbarn:SVG('<path d="M60 95V52l40-36 40 36v43z" fill="#f8fafc" stroke="#0f172a" stroke-width="3"/><path d="M70 95V58l30-27v64z" fill="#9cc8e7" stroke="#0f172a" stroke-width="2"/><rect x="110" y="55" width="22" height="40" fill="#c08a5a"/><rect x="150" y="55" width="7" height="34" fill="#9cc8e7" stroke="#0f172a" stroke-width="2"/><rect x="165" y="55" width="7" height="34" fill="#9cc8e7" stroke="#0f172a" stroke-width="2"/><line x1="10" y1="95" x2="190" y2="95" stroke="#94a3b8" stroke-width="3"/>'),
   wglass:SVG('<rect x="20" y="40" width="160" height="55" fill="#f8fafc" stroke="#0f172a" stroke-width="3"/><rect x="30" y="50" width="60" height="45" fill="#9cc8e7" stroke="#0f172a" stroke-width="2"/><rect x="100" y="50" width="30" height="45" fill="#9cc8e7" stroke="#0f172a" stroke-width="2"/><rect x="140" y="50" width="30" height="45" fill="#9cc8e7" stroke="#0f172a" stroke-width="2"/><line x1="10" y1="95" x2="190" y2="95" stroke="#94a3b8" stroke-width="3"/>'),
   wsparse:SVG('<rect x="20" y="40" width="160" height="55" fill="#f8fafc" stroke="#0f172a" stroke-width="3"/><rect x="40" y="52" width="30" height="8" fill="#9cc8e7" stroke="#0f172a" stroke-width="2"/><rect x="88" y="60" width="22" height="35" fill="#8a6a4a"/><rect x="130" y="52" width="30" height="8" fill="#9cc8e7" stroke="#0f172a" stroke-width="2"/><line x1="10" y1="95" x2="190" y2="95" stroke="#94a3b8" stroke-width="3"/>'),
+  st_straight:SVG('<rect x="30" y="40" width="140" height="30" '+ST+'/>'+[50,70,90,110,130,150].map(x=>'<line x1="'+x+'" y1="40" x2="'+x+'" y2="70" stroke="#0f172a" stroke-width="2"/>').join('')+'<path d="M40 55h120" stroke="'+GR+'" stroke-width="3" marker-end="none"/>'),
+  st_L:SVG('<path d="M40 70V40h30v30h90v30H40z" '+ST+'/>'+[95,115,135].map(x=>'<line x1="'+x+'" y1="70" x2="'+x+'" y2="100" stroke="#0f172a" stroke-width="2"/>').join('')+[50,60].map(y=>'<line x1="40" y1="'+y+'" x2="70" y2="'+y+'" stroke="#0f172a" stroke-width="2"/>').join('')),
+  st_U:SVG('<rect x="40" y="20" width="120" height="70" '+ST+'/><line x1="40" y1="55" x2="130" y2="55" stroke="#0f172a" stroke-width="3"/>'+[60,80,100,120].map(x=>'<line x1="'+x+'" y1="20" x2="'+x+'" y2="90" stroke="#0f172a" stroke-width="2"/>').join('')),
+  st_spiral:SVG('<circle cx="100" cy="55" r="42" '+ST+'/><circle cx="100" cy="55" r="6" fill="#0f172a"/>'+[0,40,80,120,160,200,240,280,320].map(d=>'<line x1="100" y1="55" x2="'+(100+42*Math.cos(d*Math.PI/180)).toFixed(1)+'" y2="'+(55+42*Math.sin(d*Math.PI/180)).toFixed(1)+'" stroke="#0f172a" stroke-width="2"/>').join('')),
   wclassic:SVG('<rect x="20" y="40" width="160" height="55" fill="#f8fafc" stroke="#0f172a" stroke-width="3"/>'+[35,75,125,155].map(x=>'<rect x="'+x+'" y="52" width="18" height="22" fill="#9cc8e7" stroke="#0f172a" stroke-width="2"/>').join('')+'<line x1="10" y1="95" x2="190" y2="95" stroke="#94a3b8" stroke-width="3"/>')
 };
 // ---------- elementy
@@ -115,46 +119,59 @@ const row=(l,h,ctl)=>'<div class="row"><div><div class="l">'+esc(l)+'</div>'+(h?
 const stepper=(key,min,max)=>'<div class="step"><button data-st="'+key+'" data-d="-1" data-min="'+min+'" data-max="'+max+'">−</button><span class="v">'+A()[key]+'</span><button data-st="'+key+'" data-d="1" data-min="'+min+'" data-max="'+max+'">+</button></div>';
 const OPEN=new Set(),more=(id,l,inner)=>'<details class="more" data-more="'+id+'"'+(OPEN.has(id)?' open':'')+'><summary>'+esc(l)+'</summary><div class="mi">'+inner+'</div></details>';
 const tog=(key,v,l,h,ic)=>{if(hid(key+':'+v))return '';const on=(A()[key]||[]).includes(v);return '<button class="chip'+(on?' on':'')+'" data-tog="'+key+'" data-v="'+esc(v)+'">'+(ic?'<span class="ic">'+ic+'</span>':'')+esc(l)+(h?'<small>'+esc(h)+'</small>':'')+'</button>'};
-// ---------- ekrany kreatora (jedno pytanie na ekran)
-const SCREENS=[
-  {t:'Ile kondygnacji?',s:'Od tego zależy, gdzie będą sypialnie.',r:()=>cards('storeys',[{v:'1',t:'Parterowy',d:'wszystko na jednym poziomie',pic:'s1'},{v:'attic',t:'Z poddaszem',d:'sypialnie pod dachem',pic:'sattic'},{v:'full',t:'Piętrowy',d:'pełne piętro',pic:'sfull'}])},
-  {t:'Jaki kształt?',s:'Widok z góry.',r:a=>cards('shape',[{v:'rect',t:'Prostokąt',d:'zwarty i tani',pic:'rect'},{v:'barn',t:'Stodoła',d:'wąski i długi',pic:'barn'},{v:'L',t:'Litera L',d:'dwa skrzydła',pic:'L'},{v:'any',t:'Wybierz za mnie',d:'kreator sprawdzi różne',pic:'any'}])},
-  {t:'Jaki styl?',s:'Styl ustawia dach, kolory i wykończenie.',r:a=>cards('roofStyle',[{v:'barn',t:'Nowoczesna stodoła',d:'stromy dach bez okapów, biała rama',pic:'rbarn'},{v:'classic',t:'Klasyczny',d:'dachówka, okapy',pic:'rclassic'},{v:'flat',t:'Płaski dach',d:'prosta, nowoczesna bryła',pic:'rflat'}],{auto:hid('wingRoof')})+
-    (!hid('wingRoof')?'<div style="margin-top:22px">'+row('Dach skrzydła i garażu','płaski wygląda jak grafitowa przybudówka',seg('wingRoof',[['flat','płaski'],['same','taki sam jak dom']]))+'</div>':'')},
+// ---------- ekrany kreatora. Etap A – układ pomieszczeń (to decyduje o domu); etap B – wygląd na zatwierdzonym układzie
+const stairsOn=a=>a.storeys!=='1';
+const SA=[
+  {t:'Ile kondygnacji?',s:'Od tego zależy, gdzie będą sypialnie i czy potrzebne są schody.',r:()=>cards('storeys',[{v:'1',t:'Parterowy',d:'wszystko na jednym poziomie',pic:'s1'},{v:'attic',t:'Z poddaszem',d:'sypialnie pod dachem',pic:'sattic'},{v:'full',t:'Piętrowy',d:'pełne piętro',pic:'sfull'}])},
+  {t:'Jaki kształt?',s:'Widok z góry.',r:()=>cards('shape',[{v:'rect',t:'Prostokąt',d:'zwarty i tani',pic:'rect'},{v:'barn',t:'Stodoła',d:'wąski i długi',pic:'barn'},{v:'L',t:'Litera L',d:'dwa skrzydła',pic:'L'},{v:'any',t:'Wybierz za mnie',d:'kreator sprawdzi różne',pic:'any'}])},
   {t:'Ile metrów?',s:'Powierzchnia użytkowa, bez garażu.',r:a=>{const R=[[0,0,'Policz za mnie','z liczby osób'],[90,120,'90–120 m²','mały dom'],[120,150,'120–150 m²',''],[150,180,'150–180 m²',''],[180,220,'180–220 m²','duży dom'],[220,280,'220–280 m²','']];
     return '<div class="chips">'+R.map(([lo,hi,l,h])=>'<button class="chip'+((a.areaMin||0)===lo&&(a.areaMax||0)===hi?' on':'')+'" data-area="'+lo+','+hi+'">'+esc(l)+(h?'<small>'+esc(h)+'</small>':'')+'</button>').join('')+'</div>'}},
   {t:'Kto będzie mieszkał?',s:'Liczba osób i sypialni.',r:()=>row('Osoby','',stepper('persons',1,10))+row('Sypialnie','razem z sypialnią główną',stepper('beds',1,6))},
   {t:'Co jeszcze ma być w domu?',s:'Zaznacz, czego potrzebujesz. Hol, wiatrołap i pom. techniczne kreator doda sam.',r:a=>row('Garaż','w bryle domu',seg('garage',[['0','bez'],['1','1 auto'],['2','2 auta']]))+row('Kuchnia','',seg('kitchen',[['open','otwarta na salon'],['closed','osobna']]))+
     '<div class="chips" style="margin-top:16px">'+tog('extras','pantry','Spiżarnia','','🥫')+tog('extras','dress','Garderoba','','👔')+tog('extras','laundry','Pralnia','','🧺')+tog('extras','bath2','Druga łazienka','przy sypialni głównej','🛁')+'</div>'+
     more('extras','Więcej pomieszczeń','<div class="chips">'+tog('extras','office','Gabinet','','💻')+tog('extras','guest','Pokój gościnny','','🛏️')+tog('extras','mezz','Antresola','pustka nad salonem','✨')+'</div>')},
-  {t:'Jak ułożyć pokoje?',s:'Polecane zasady są już zaznaczone – możesz po prostu przejść dalej. Zaznaczone są obowiązkowe: kreator odrzuci układ, który ich nie spełnia.',r:a=>
-    '<div class="chips">'+tog('rules','salonHall','Salon z holu','nie przez kuchnię')+tog('rules','kitchenHall','Kuchnia z holu','zakupy nie przez salon')+tog('rules','bedsHall','Sypialnie z holu','nie przez salon')+tog('rules','ensuite','Łazienka przy sypialni','wejście z sypialni głównej')+tog('rules','masterQuiet','Cisza','sypialnia nie przy salonie')+tog('rules','pantryKitchen','Spiżarnia z kuchni','')+tog('rules','garageUtility','Z garażu przez techniczne','nie prosto do salonu')+'</div>'+
+  {t:'Gdzie ulica, a gdzie ogród?',s:'Od ulicy wejście i garaż, od ogrodu salon i taras. Od tego zależy też, które pokoje dostaną słońce.',r:a=>{const C=(key)=>{const b=(v,l)=>'<button data-seg="'+key+'" data-v="'+v+'" class="'+(a[key]===v?'on':'')+'">'+l+'</button>';return '<div class="compass"><span></span>'+b('N','Północ')+'<span></span>'+b('W','Zachód')+'<span class="c">'+(key==='entrance'?'🚪':'🌳')+'</span>'+b('E','Wschód')+'<span></span>'+b('S','Południe')+'<span></span></div>'};
+    return '<div class="two"><div><h3>Wejście (ulica)</h3>'+C('entrance')+'</div><div><h3>Ogród</h3>'+C('garden')+'</div></div>'}},
+  {t:'Jak ułożyć pokoje?',s:'Polecane są już zaznaczone – możesz przejść dalej. Zasady są obowiązkowe, strony świata to preferencje: kreator stara się je spełnić.',r:()=>
+    '<div class="grp">Zasady (obowiązkowe)</div><div class="chips">'+tog('rules','salonHall','Salon z holu','nie przez kuchnię')+tog('rules','kitchenHall','Kuchnia z holu','zakupy nie przez salon')+tog('rules','bedsHall','Sypialnie z holu','nie przez salon')+tog('rules','ensuite','Łazienka przy sypialni','wejście z sypialni głównej')+tog('rules','masterQuiet','Cisza','sypialnia nie przy salonie')+tog('rules','pantryKitchen','Spiżarnia z kuchni','')+tog('rules','garageUtility','Z garażu przez techniczne','nie prosto do salonu')+'</div>'+
+    '<p class="lock" style="color:var(--hs-muted)">Zawsze: wiatrołap łączy się z holem, do każdego pokoju da się dojść od wejścia.</p>'+
+    '<div class="grp">Strony świata (preferencje)</div><div class="chips">'+tog('prefs','northUtil','Gospodarcze nie od południa','garaż, techniczne, spiżarnia, łazienki')+tog('prefs','salonSW','Salon od południa / zachodu','')+tog('prefs','bedsES','Sypialnie od wschodu / południa','')+tog('prefs','kitchenNE','Kuchnia od północy / wschodu','')+'</div>'+
     more('rules','Więcej zasad','<div class="chips">'+tog('rules','salonCorner','Salon na rogu','okna na dwie strony')+tog('rules','diningSalon','Osobna jadalnia','obok salonu i kuchni')+tog('rules','dressMaster','Garderoba z sypialni','')+tog('rules','masterGarden','Sypialnia od ogrodu','')+'</div>')+
     more('sizes','Wielkości pokoi',row('Salon co najmniej','0 = kreator dobierze',stepper('salonMin',0,80))+row('Sypialnia główna co najmniej','0 = kreator dobierze',stepper('masterMin',0,40)))},
-  {t:'Jakie okna?',s:'Styl okien – kreator rozstawi je według niego.',r:()=>cards('winStyle',[{v:'barn',t:'Przeszklony szczyt',d:'szczyt salonu w szkle, wąskie pionowe okna',pic:'wbarn'},{v:'glass',t:'Dużo szkła od ogrodu',d:'okna do podłogi w pokojach od ogrodu',pic:'wglass'},{v:'sparse',t:'Oszczędnie od ulicy',d:'małe okna od wejścia, duże od ogrodu',pic:'wsparse'},{v:'classic',t:'Klasyczne',d:'równe okna w jednej linii',pic:'wclassic'}])},
-  {t:'Gdzie ulica, a gdzie ogród?',s:'Od ulicy będzie wejście i garaż, od ogrodu salon i taras.',r:a=>{const C=(key)=>{const b=(v,l)=>'<button data-seg="'+key+'" data-v="'+v+'" class="'+(a[key]===v?'on':'')+'">'+l+'</button>';return '<div class="compass"><span></span>'+b('N','Północ')+'<span></span>'+b('W','Zachód')+'<span class="c">'+(key==='entrance'?'🚪':'🌳')+'</span>'+b('E','Wschód')+'<span></span>'+b('S','Południe')+'<span></span></div>'};
-    return '<div class="two"><div><h3>Wejście (ulica)</h3>'+C('entrance')+'</div><div><h3>Ogród</h3>'+C('garden')+'</div></div>'}},
+  {t:'Jakie schody?',s:'Schody zajmują sporo miejsca – od nich zależy hol na obu kondygnacjach.',when:stairsOn,r:()=>cards('stairs',[{v:'straight',t:'Proste',d:'jeden bieg',pic:'st_straight'},{v:'L',t:'L ze spocznikiem',d:'zakręt 90°',pic:'st_L'},{v:'U',t:'Dwubiegowe U',d:'zawracające',pic:'st_U'},{v:'spiral',t:'Kręcone',d:'mało miejsca',pic:'st_spiral'}],{auto:false})+
+    '<div style="margin-top:20px">'+row('Gdzie mogą stać','',seg('stairsPlace',[['hall','w holu'],['salon','w salonie'],['any','gdzie pasuje']]))+row('Pod schodami','',seg('stairsUnder',[['open','ażurowe'],['closed','zabudowane – schowek']]))+'</div>'}
+];
+const SB=[
+  {t:'Jaki styl?',s:'Styl ustawia dach, kolory i wykończenie – układ pokoi zostaje.',r:()=>cards('roofStyle',[{v:'barn',t:'Nowoczesna stodoła',d:'stromy dach bez okapów, biała rama',pic:'rbarn'},{v:'classic',t:'Klasyczny',d:'dachówka, okapy',pic:'rclassic'},{v:'flat',t:'Płaski dach',d:'prosta, nowoczesna bryła',pic:'rflat'}],{auto:false})+
+    (!hid('wingRoof')?'<div style="margin-top:22px">'+row('Dach skrzydła i garażu','płaski wygląda jak grafitowa przybudówka',seg('wingRoof',[['flat','płaski'],['same','taki sam jak dom']]))+'</div>':'')},
+  {t:'Jakie okna?',s:'Kreator rozstawi okna według stylu – podgląd na Twoim układzie poniżej.',r:()=>cards('winStyle',[{v:'barn',t:'Przeszklony szczyt',d:'szczyt salonu w szkle, wąskie pionowe okna',pic:'wbarn'},{v:'glass',t:'Dużo szkła od ogrodu',d:'okna do podłogi w pokojach od ogrodu',pic:'wglass'},{v:'sparse',t:'Oszczędnie od ulicy',d:'małe okna od wejścia, duże od ogrodu',pic:'wsparse'},{v:'classic',t:'Klasyczne',d:'równe okna w jednej linii',pic:'wclassic'}],{auto:false})},
   {t:'Ostatnie decyzje',s:'Resztę (ocieplenie, konstrukcja, elektryka) kreator ustawi sam – zmienisz je później w modułach.',r:()=>row('Ogrzewanie','',seg('heat',[['hp_air','pompa ciepła'],['hp_ground','pompa gruntowa'],['gas','gaz']]))+row('Fotowoltaika','',seg('pv',[['yes','tak'],['no','nie']]))+more('dec','Więcej',row('Wentylacja','',seg('vent',[['mech','rekuperacja'],['grav','grawitacyjna']]))+row('Standard wykończenia','',seg('std',[['eco','ekonomiczny'],['std','standard'],['high','wyższy']])))}
 ];
-const NS=SCREENS.length;
+const steps=()=>{const a=A();return [...SA.filter(x=>!x.when||x.when(a)).map(x=>({ph:'A',sc:x})),{ph:'pick'},...SB.map(x=>({ph:'B',sc:x})),{ph:'final'}]};
 // ---------- rysowanie
-function draw(){const a=A(),M=$('main');window.scrollTo&&0;
-  if(S.i<NS){const sc=SCREENS[S.i];$('bar').style.width=Math.round(S.i/NS*100)+'%';$('cnt').textContent='Krok '+(S.i+1)+' z '+NS;
-    M.innerHTML='<h1>'+esc(sc.t)+'</h1><p class="sub">'+esc(sc.s)+'</p>'+sc.r(a)+(S.i===0?'<p style="margin-top:28px"><button class="btn" id="specUp">Wczytaj plik założeń</button></p>':'');$('nav').hidden=false;$('back').disabled=S.i===0;$('next').textContent=S.i===NS-1?'Zaprojektuj dom →':'Dalej →';bind();return}
-  $('bar').style.width='100%';$('cnt').textContent=busy?'Projektuję…':'Gotowe';$('nav').hidden=busy;$('back').disabled=false;$('next').textContent=sel>=0?'Zapisz i otwórz dom →':'Spróbuj jeszcze raz';
-  if(busy){M.innerHTML='<div class="gen"><div class="spin"></div><h1>Projektuję Twój dom…</h1><p class="sub" id="gt">Sprawdzam setki układów, to potrwa kilka sekund.</p><div class="live" id="live"></div></div>';return}
-  if(!vars.length){M.innerHTML='<h1>Nie udało się</h1><p class="sub">Spróbuj jeszcze raz albo zmień założenia.</p>';return}
-  let h='<h1>Wybierz układ</h1><p class="sub">Trzy najlepsze różne domy. Kliknij, żeby zobaczyć większy.</p><div class="vars">'+vars.map((v,i)=>{const e=v.x.ev,sc=e.score;return '<div class="var'+(i===sel?' on':'')+'" data-var="'+i+'">'+P.floors.map(f=>planSVG(v.p,f,{mini:true,px:9})).join('')+
-    '<div class="m"><span class="score '+(e.hardOk<e.hardN?'mid':sc>=8?'good':sc>=6?'mid':'bad')+'">'+fmt(sc)+' / 10</span><span>'+fmt(usable(v.p),0)+' m²</span></div><div class="m" style="margin-top:2px;font-size:13.5px;color:var(--hs-muted)">'+(e.hardOk===e.hardN?'✓ spełnia wszystkie zasady':'✗ nie spełnia '+(e.hardN-e.hardOk)+' '+(e.hardN-e.hardOk===1?'zasady':'zasad'))+'</div></div>'}).join('')+'</div>';
-  if(sel>=0){const v=vars[sel],p=v.p,e=v.x.ev;
-    h+='<div class="big"><div class="facts"><div>Ocena<b class="'+(e.score>=8?'good':e.score>=6?'mid':'bad')+'">'+fmt(e.score)+' / 10</b></div><div>Powierzchnia użytkowa<b>'+fmt(usable(p),0)+' m²</b></div><div>Wymiary<b>'+fmt(p.grid.width*p.grid.cellMeters)+' × '+fmt(p.grid.height*p.grid.cellMeters)+' m</b></div><div>Zasady<b>'+e.hardOk+' / '+e.hardN+'</b></div></div>'+
-      P.floors.map(f=>'<div>'+(P.floors.length>1?'<div class="grp">'+(f==='ground'?'Parter':a.storeys==='attic'?'Poddasze':'Piętro')+'</div>':'')+planSVG(p,f)+'</div>').join('')+
-      '<p class="sub" style="margin:12px 0 0;font-size:15px">Po zapisaniu dom otworzy się w zwykłych modułach – obejrzysz go w 3D i dopracujesz szczegóły.</p></div>'+
-      '<details class="adv"><summary>Dla zaawansowanych: jak wariant spełnia zasady</summary><ul class="rep">'+e.res.map(r=>'<li class="'+(r.ok?'good':r.c.severity==='hard'?'bad':'mid')+'">'+(r.ok?'✓ ':'✗ ')+esc(r.c.label)+(r.detail?' <span style="color:var(--hs-muted)">('+esc(r.detail)+')</span>':'')+'</li>').join('')+'</ul></details>'}
-  h+='<p style="margin-top:22px"><button class="btn" id="again">↻ Inne układy</button> <button class="btn" id="restart">Zmień założenia</button> <button class="btn" id="specDl">Pobierz plik założeń</button></p>';
-  M.innerHTML=h;bind()}
-function usable(p){const f0=p.state.ground||[],defs=f=>Object.fromEntries((p.definitionSnapshot.floors[f]?.rooms||[]).map(r=>[r.id,r]));let n=0;
-  for(const f of P.floors){const d=defs(f);for(const v of p.state[f]||[])if(v&&d[v]?.kind!=='exteriorVoid'&&!['pustka','schody','garaz'].includes(v))n++}return n*p.grid.cellMeters**2}
+function chosenProject(){if(!S.g)return null;const P2=G.program(A());let lay=null;try{lay=G.build(P2,S.g)}catch(_){}if(!lay)return null;return {P2,lay,p:G.toProject(P2,lay,'Dom z kreatora',P2.conditions)}}
+const varCard=(v,i)=>{const e=v.x.ev,sc=e.score;return '<div class="var'+(i===sel?' on':'')+'" data-var="'+i+'">'+P.floors.map(f=>planSVG(v.p,f,{mini:true,px:9})).join('')+
+  '<div class="m"><span class="score '+(e.hardOk<e.hardN?'mid':sc>=8?'good':sc>=6?'mid':'bad')+'">'+fmt(sc)+' / 10</span><span>'+fmt(usable(v.p),0)+' m²</span></div><div class="m" style="margin-top:2px;font-size:13.5px;color:var(--hs-muted)">'+(e.hardOk===e.hardN?'✓ spełnia wszystkie zasady':'✗ nie spełnia '+(e.hardN-e.hardOk)+' '+(e.hardN-e.hardOk===1?'zasady':'zasad'))+'</div></div>'};
+function draw(){const a=A(),M=$('main'),L=steps();if(S.i>=L.length)S.i=L.length-1;const st=L[S.i];
+  $('bar').style.width=Math.round(S.i/(L.length-1)*100)+'%';$('cnt').textContent=(st.ph==='A'?'Etap 1: układ':st.ph==='pick'?'Etap 1: wybór układu':'Etap 2: wygląd')+' · '+(S.i+1)+' / '+L.length;
+  $('nav').hidden=busy;$('back').disabled=S.i===0;$('next').disabled=false;
+  if(st.ph==='A'||st.ph==='B'){const sc=st.sc;$('next').textContent=L[S.i+1]?.ph==='pick'?'Ułóż pokoje →':'Dalej →';
+    let h='<h1>'+esc(sc.t)+'</h1><p class="sub">'+esc(sc.s)+'</p>'+sc.r(a)+(S.i===0?'<p style="margin-top:28px"><button class="btn" id="specUp">Wczytaj plik założeń</button></p>':'');
+    if(st.ph==='B'){const c=chosenProject();if(c)h+='<div class="big"><div class="grp" style="margin-top:0">Twój układ</div>'+c.P2.floors.map(f=>planSVG(c.p,f,{px:12})).join('')+'</div>'}
+    M.innerHTML=h;bind();return}
+  if(st.ph==='pick'){$('next').textContent='Zatwierdź układ →';$('next').disabled=!S.g||busy;
+    if(busy){M.innerHTML='<div class="gen"><div class="spin"></div><h1>Układam pokoje…</h1><p class="sub" id="gt">Sprawdzam setki układów, to potrwa kilka sekund.</p><div class="live" id="live"></div></div>';return}
+    if(!vars.length){M.innerHTML='<h1>Układ pomieszczeń</h1><p class="sub">'+(S.g?'Masz zatwierdzony układ – możesz iść dalej albo ułożyć pokoje od nowa.':'Kliknij, żeby kreator ułożył pokoje według Twoich założeń.')+'</p><button class="btn pri" id="again">Ułóż pokoje</button>';bind();return}
+    let h='<h1>Wybierz układ</h1><p class="sub">Trzy różne układy. Wybierz jeden i zatwierdź – potem dobierzesz styl, dach i okna.</p><div class="vars">'+vars.map(varCard).join('')+'</div>';
+    if(sel>=0){const v=vars[sel],p=v.p,e=v.x.ev;
+      h+='<div class="big"><div class="facts"><div>Ocena<b class="'+(e.score>=8?'good':e.score>=6?'mid':'bad')+'">'+fmt(e.score)+' / 10</b></div><div>Powierzchnia użytkowa<b>'+fmt(usable(p),0)+' m²</b></div><div>Wymiary<b>'+fmt(p.grid.width*p.grid.cellMeters)+' × '+fmt(p.grid.height*p.grid.cellMeters)+' m</b></div><div>Zasady<b>'+e.hardOk+' / '+e.hardN+'</b></div></div>'+
+        P.floors.map(f=>'<div>'+(P.floors.length>1?'<div class="grp">'+(f==='ground'?'Parter':a.storeys==='attic'?'Poddasze':'Piętro')+'</div>':'')+planSVG(p,f)+'</div>').join('')+'</div>'+
+        '<details class="adv"><summary>Dla zaawansowanych: jak układ spełnia zasady</summary><ul class="rep">'+e.res.map(r=>'<li class="'+(r.ok?'good':r.c.severity==='hard'?'bad':'mid')+'">'+(r.ok?'✓ ':'✗ ')+esc(r.c.label)+(r.detail?' <span style="color:var(--hs-muted)">('+esc(r.detail)+')</span>':'')+'</li>').join('')+'</ul></details>'}
+    h+='<p style="margin-top:22px"><button class="btn" id="again">↻ Inne układy</button> <button class="btn" id="specDl">Pobierz plik założeń</button></p>';M.innerHTML=h;bind();return}
+  const c=chosenProject();$('next').textContent='Zapisz i otwórz dom →';$('next').disabled=!c;
+  M.innerHTML='<h1>Gotowe</h1><p class="sub">Zapisz dom – otworzy się w zwykłych modułach: obejrzysz go w 3D i dopracujesz szczegóły.</p>'+(c?'<div class="big"><div class="facts"><div>Powierzchnia użytkowa<b>'+fmt(usable(c.p),0)+' m²</b></div><div>Wymiary<b>'+fmt(c.p.grid.width*c.p.grid.cellMeters)+' × '+fmt(c.p.grid.height*c.p.grid.cellMeters)+' m</b></div><div>Styl<b>'+esc({barn:'stodoła',classic:'klasyczny',flat:'płaski dach'}[a.roofStyle]||'')+'</b></div></div>'+c.P2.floors.map(f=>planSVG(c.p,f)).join('')+'</div>':'<p>Brak układu – wróć do wyboru układu.</p>')+'<p style="margin-top:22px"><button class="btn" id="specDl">Pobierz plik założeń</button></p>';bind()}
+function usable(p){const defs=f=>Object.fromEntries((p.definitionSnapshot.floors[f]?.rooms||[]).map(r=>[r.id,r]));let n=0;
+  for(const f of ['ground','upper']){const d=defs(f);for(const v of p.state[f]||[])if(v&&d[v]&&d[v].kind!=='exteriorVoid'&&!['pustka','schody','garaz'].includes(v))n++}return n*p.grid.cellMeters**2}
 function bind(){const M=$('main');
   M.querySelectorAll('[data-card]').forEach(el=>el.onclick=()=>{set(el.dataset.card,el.dataset.v);if(el.dataset.auto)setTimeout(next,260)});
   M.querySelectorAll('[data-seg]').forEach(el=>el.onclick=()=>set(el.dataset.seg,el.dataset.v));
@@ -162,21 +179,29 @@ function bind(){const M=$('main');
   M.querySelectorAll('[data-tog]').forEach(el=>el.onclick=()=>{const k=el.dataset.tog,cur=new Set(A()[k]||[]);cur.has(el.dataset.v)?cur.delete(el.dataset.v):cur.add(el.dataset.v);set(k,[...cur])});
   M.querySelectorAll('[data-area]').forEach(el=>el.onclick=()=>{const [lo,hi]=el.dataset.area.split(',').map(Number);S.answers.areaMin=lo;S.answers.areaMax=hi;CF=WZ.configure(S.answers);persist();draw();setTimeout(next,260)});
   M.querySelectorAll('[data-more]').forEach(el=>el.ontoggle=()=>{el.open?OPEN.add(el.dataset.more):OPEN.delete(el.dataset.more)});
-  M.querySelectorAll('[data-var]').forEach(el=>el.onclick=()=>{sel=+el.dataset.var;draw();setTimeout(()=>document.querySelector('.big')?.scrollIntoView({behavior:'smooth',block:'start'}),50)});
+  M.querySelectorAll('[data-var]').forEach(el=>el.onclick=()=>{sel=+el.dataset.var;S.g=vars[sel].x.g;persist();draw();setTimeout(()=>document.querySelector('.big')?.scrollIntoView({behavior:'smooth',block:'start'}),50)});
   if($('specDl'))$('specDl').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(A(),null,1)],{type:'application/json'}));a.download='zalozenia-domu.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)};
-  if($('specUp'))$('specUp').onclick=()=>{const i=document.createElement('input');i.type='file';i.accept='.json,application/json';i.onchange=async()=>{try{S.answers=WZ.read(JSON.parse(await i.files[0].text()));CF=WZ.configure(S.answers);S.i=0;persist();draw()}catch(e){alert(e.message)}};i.click()};
-  if($('again'))$('again').onclick=()=>generate();if($('restart'))$('restart').onclick=()=>{S.i=0;vars=[];sel=-1;persist();draw()}}
-function next(){if(S.i<NS-1){S.i++;persist();draw();window.scrollTo(0,0)}else if(S.i===NS-1){S.i=NS;persist();generate()}else if(sel>=0)save();else generate()}
-$('next').onclick=next;$('back').onclick=()=>{if(S.i>=NS){S.i=NS-1;vars=[];sel=-1}else S.i=Math.max(0,S.i-1);persist();draw();window.scrollTo(0,0)};
-// ---------- projektowanie: kilka przebiegów, najlepsze 3 różne
+  if($('specUp'))$('specUp').onclick=()=>{const i=document.createElement('input');i.type='file';i.accept='.json,application/json';i.onchange=async()=>{try{S.answers=WZ.read(JSON.parse(await i.files[0].text()));CF=WZ.configure(S.answers);S.i=0;S.g=null;vars=[];sel=-1;persist();draw()}catch(e){alert(e.message)}};i.click()};
+  if($('again'))$('again').onclick=()=>generate()}
+// zmiana założeń układu (etap A) unieważnia wybrany układ
+const LAYOUT_KEYS=['storeys','shape','areaMin','areaMax','persons','beds','garage','kitchen','extras','entrance','garden','rules','prefs','salonMin','masterMin','stairs','stairsPlace','stairsUnder'];
+let layoutSig=JSON.stringify(LAYOUT_KEYS.map(k=>A()[k]));
+function next(){const L=steps(),st=L[S.i];
+  if(st.ph==='final'){save();return}
+  if(st.ph==='pick'){if(sel<0&&!S.g)return;S.i++;persist();draw();window.scrollTo(0,0);return}
+  S.i++;persist();
+  if(L[S.i]?.ph==='pick'){const sig=JSON.stringify(LAYOUT_KEYS.map(k=>A()[k]));if(sig!==layoutSig||!vars.length){layoutSig=sig;S.g=null;generate();return}}
+  draw();window.scrollTo(0,0)}
+$('next').onclick=next;$('back').onclick=()=>{S.i=Math.max(0,S.i-1);persist();draw();window.scrollTo(0,0)};
+// ---------- układanie: trzy przebiegi, każdy z innym ułożeniem bryły (odbicie, wyrównanie skrzydła L, garaż)
 async function generate(){if(busy)return;busy=true;vars=[];sel=-1;draw();await new Promise(r=>setTimeout(r,40));P=G.program(A());
-  const all=[],RUNS=3,GENS=40;
-  for(let k=0;k<RUNS;k++){const run=G.createRun(P,{pop:60});for(let i=0;i<GENS;i++){run.step();if(i%8===7){const el=$('live');if(el&&run.best?.lay){const p=G.toProject(P,run.best.lay,'',P.conditions);el.innerHTML=planSVG(p,'ground',{mini:true,px:7})}
-      const t=$('gt');if(t)t.textContent='Układ '+(k+1)+' z '+RUNS+' · najlepsza ocena '+fmt(run.best.ev.score)+' / 10';await new Promise(r=>setTimeout(r,0))}}
-    all.push(run.best)} // najlepszy z każdego przebiegu – trzy naprawdę różne domy
+  const all=[],FIX=[{mirror:false,la:true,gD:false},{mirror:true,la:false,gD:true},{mirror:false,la:false,gD:true}],GENS=40;
+  for(let k=0;k<FIX.length;k++){const run=G.createRun(P,{pop:60,fix:FIX[k]});for(let i=0;i<GENS;i++){run.step();if(i%8===7){const el=$('live');if(el&&run.best?.lay){const p=G.toProject(P,run.best.lay,'',P.conditions);el.innerHTML=planSVG(p,'ground',{mini:true,px:7})}
+      const t=$('gt');if(t)t.textContent='Układ '+(k+1)+' z '+FIX.length+' · najlepsza ocena '+fmt(run.best.ev.score)+' / 10';await new Promise(r=>setTimeout(r,0))}}
+    all.push(run.best)}
   all.sort((x,y)=>(y.ev.hardOk-y.ev.hardN)-(x.ev.hardOk-x.ev.hardN)||x.pen-y.pen);
-  vars=all.slice(0,3).map(x=>({x,p:G.toProject(P,x.lay,'Dom z kreatora',P.conditions)}));sel=0;busy=false;draw()}
-async function save(){const v=vars[sel];if(!v)return;const n=prompt('Nazwa domu:','Dom z kreatora');if(n===null)return;const p=JSON.parse(JSON.stringify(v.p));p.definitionSnapshot.name=n||'Dom z kreatora';p.definitionName=p.definitionSnapshot.name;
+  vars=all.filter(x=>x.lay).slice(0,3).map(x=>({x,p:G.toProject(P,x.lay,'Dom z kreatora',P.conditions)}));sel=vars.length?0:-1;S.g=vars[0]?.x.g||null;persist();busy=false;draw()}
+async function save(){const c=chosenProject();if(!c)return;const n=prompt('Nazwa domu:','Dom z kreatora');if(n===null)return;const p=JSON.parse(JSON.stringify(c.p));p.definitionSnapshot.name=n||'Dom z kreatora';p.definitionName=p.definitionSnapshot.name;
   let sh=null;try{sh=window.top!==window?window.top.HouserShell:null}catch(_){}
   if(sh)await sh.createProject(p,'zewnatrz-3d');
   else{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(p,null,1)],{type:'application/json'}));a.download='dom-z-kreatora.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);alert('Moduł otwarto osobno – plik domu został pobrany; wczytaj go na stronie głównej.')}}
@@ -195,7 +220,7 @@ function planSVG(p,f,opt){opt=opt||{};const g=p.grid,W=g.width,H=g.height,c=g.ce
       h+='<text x="'+X+'" y="'+(Y-2)+'" text-anchor="middle" font-size="11" font-weight="700" fill="#0f172a">'+esc(nm.length>18?nm.slice(0,17)+'…':nm)+'</text><text x="'+X+'" y="'+(Y+11)+'" text-anchor="middle" font-size="10" fill="#475569">'+fmt(L.length*c*c)+' m²</text>'}}
   return '<svg viewBox="-6 -6 '+(W*S+12)+' '+(H*S+12)+'" xmlns="http://www.w3.org/2000/svg">'+h+'</svg>'}
 
-if(S.i>=NS)S.i=NS-1;draw();
+draw();
 </script>
 <script src="../../shared/nav.js"></script>
 </body>

@@ -22,7 +22,7 @@
     // metraż w widełkach (dawniej jedna liczba 'area' = widełki ±5%)
     const legacy=Math.max(0,+(raw&&raw.area)||0);o.areaMin=Math.max(0,+o.areaMin||0);o.areaMax=Math.max(0,+o.areaMax||0);if(!o.areaMin&&!o.areaMax&&legacy){o.areaMin=Math.round(legacy*.95);o.areaMax=Math.round(legacy*1.05)}
     if(o.areaMin&&o.areaMax&&o.areaMin>o.areaMax)[o.areaMin,o.areaMax]=[o.areaMax,o.areaMin];o.area=o.areaMin&&o.areaMax?(o.areaMin+o.areaMax)/2:o.areaMin?o.areaMin*1.05:o.areaMax?o.areaMax*.95:0;
-    o.salonMin=Math.max(0,+o.salonMin||0);o.masterMin=Math.max(0,+o.masterMin||0);if(!Array.isArray(o.rules))o.rules=[];
+    o.salonMin=Math.max(0,+o.salonMin||0);o.masterMin=Math.max(0,+o.masterMin||0);if(!Array.isArray(o.rules))o.rules=[];if(!Array.isArray(o.prefs))o.prefs=[];
     // zabezpieczenie silnika (zwykle załatwia to już kreator): L tylko parterowy, antresola tylko z poddaszem / piętrem
     if(o.shape==='L'&&o.storeys!=='1')o.shape='any';if(o.storeys==='1'&&Array.isArray(o.extras))o.extras=o.extras.filter(x=>x!=='mezz');
     for(const q of RU.QUESTIONS)if((q.type==='choice'||q.type==='cards')&&!q.options.some(([v])=>String(v)===String(o[q.id])))o[q.id]=q.def;
@@ -148,18 +148,23 @@
     const head=[],tail=[];rs.forEach((x,i)=>(g.ord[x.id]<.5?head:tail).push(i));let pos=0;
     const put=(id,w)=>{for(let u=pos;u<pos+w;u++)for(let v=0;v<dc;v++){const x=along?r.x+u:r.x+v,y=along?r.y+v:r.y+u;arr[y*W+x]=id}pos+=w};
     for(const i of head)put(rs[i].id,ws[i]);put(hallId,Math.max(0,Lc-used));for(const i of tail)put(rs[i].id,ws[i])}
-  // schody proste wzdłuż korytarza, w części, gdzie jest hol na obu kondygnacjach; na piętrze otwór w stropie wg geometrii modułu Schody
-  function placeStairs(P,g,grid,W,H,leafRect){const S=global.HouserStairs,hr=Object.entries(leafRect).find(([k])=>k.startsWith(LO+':')&&/H$/.test(k))?.[1];if(!hr)return null;
-    const gh=2.8,d=S?S.defaults('straight',gh):{risers:16,tread:.27,width:.9},len=Math.ceil((d.risers-1)*d.tread/C)+1,along=hr.w>=hr.h,Lc=along?hr.w:hr.h;
-    const at=(f,u,v)=>along?grid[f][(hr.y+v)*W+hr.x+u]:grid[f][(hr.y+u)*W+hr.x+v],ok=u=>at(LO,u,0)==='hol'&&at(UP,u,0)==='hol_gora';
-    let best=null,run=[];for(let u=0;u<=Lc;u++){if(u<Lc&&ok(u))run.push(u);else{if(run.length>=len&&(!best||run.length>best.length))best=run;run=[]}}
-    let s0,fit=true;if(best)s0=best[0]+Math.round(g.st*(best.length-len));else{fit=false;s0=Math.max(0,Math.round(g.st*(Lc-len)))}
-    const dc=along?hr.h:hr.w,v0=g.se?0:dc-2,x=along?hr.x+s0:hr.x+v0,y=along?hr.y+v0:hr.y+s0,rot=along?(g.sd?90:270):(g.sd?180:0);
-    const st={id:'st1',type:'straight',rot,width:d.width||.9,risers:d.risers,tread:d.tread,turn:'left',x,y};
-    let cells=null;if(S){try{cells=S.cells(st,C,gh,W,H)}catch(_){}}
-    if(!cells){cells={lower:[],upper:[]};for(let i=0;i<len;i++)for(let j=0;j<2;j++){const cx=along?x+i:x+j,cy=along?y+j:y+i;cells.lower.push([cx,cy]);if(i>=3)cells.upper.push([cx,cy])}}
-    for(const [cx,cy] of cells.upper)if(cx>=0&&cy>=0&&cx<W&&cy<H)grid[UP][cy*W+cx]='schody';
-    st._cells={lower:cells.lower,upper:cells.upper};st.fit=fit;return st}
+  // schody: rodzaj z założeń (proste / L / U / kręcone), miejsce: hol, salon albo dowolne (hol / salon / wiatrołap).
+  // Kształt biegu i otwór w stropie liczy moduł Schody (HouserStairs.cells) – raz na obrót, potem tylko przesuwamy.
+  // Szukamy pozycji, gdzie cały bieg stoi w dozwolonym pomieszczeniu parteru, a wyjście (otwór) wypada w holu piętra (albo w pustce antresoli).
+  const STAIR_FOOT={};
+  function stairFoot(type,rot){const k=type+'|'+rot;if(STAIR_FOOT[k])return STAIR_FOOT[k];const S=global.HouserStairs,gh=2.8;if(!S)return null;
+    const d=S.defaults(type,gh),st={id:'st1',type,rot,width:d.width,risers:d.risers,tread:d.tread,turn:'left',x:40,y:40};let c=null;try{c=S.cells(st,C,gh,120,120)}catch(_){}
+    if(!c||!c.lower.length)return null;const off=p=>[p[0]-40,p[1]-40];return STAIR_FOOT[k]={d,lower:c.lower.map(off),upper:c.upper.map(off)}}
+  function placeStairs(P,g,grid,W,H,leafRect){const A=P.A,type=['straight','L','U','spiral'].includes(A.stairs)?A.stairs:'straight',place=A.stairsPlace||'hall';
+    const lowOk=place==='salon'?['salon']:place==='any'?['hol','salon','wiatrolap']:['hol'],upOk=['hol_gora','pustka'];
+    const cand=[];for(const rot of [0,90,180,270]){const F=stairFoot(type,rot);if(!F)continue;
+      for(let y=0;y<H;y++)for(let x=0;x<W;x++){let ok=true;for(const [dx,dy] of F.lower){const cx=x+dx,cy=y+dy;if(cx<0||cy<0||cx>=W||cy>=H||!lowOk.includes(grid[LO][cy*W+cx])){ok=false;break}}if(!ok)continue;
+        for(const [dx,dy] of F.upper){const cx=x+dx,cy=y+dy;if(!upOk.includes(grid[UP][cy*W+cx])){ok=false;break}}if(ok)cand.push({x,y,rot,F})}}
+    let pick,fit=true;if(cand.length)pick=cand[Math.min(cand.length-1,Math.floor(g.st*cand.length))];
+    else{fit=false;const F=stairFoot(type,0)||{d:{width:.9,risers:16,tread:.27},lower:[],upper:[]},hr=Object.entries(leafRect).find(([k])=>k.startsWith(LO+':')&&/H$/.test(k))?.[1]||{x:0,y:0};pick={x:hr.x,y:hr.y,rot:0,F}}
+    const F=pick.F,st={id:'st1',type,rot:pick.rot,width:F.d.width,risers:F.d.risers,tread:F.d.tread,turn:'left',x:pick.x,y:pick.y,under:A.stairsUnder==='closed'?'closed':'open'};
+    const lower=F.lower.map(([dx,dy])=>[pick.x+dx,pick.y+dy]).filter(([cx,cy])=>cx>=0&&cy>=0&&cx<W&&cy<H),upper=F.upper.map(([dx,dy])=>[pick.x+dx,pick.y+dy]).filter(([cx,cy])=>cx>=0&&cy>=0&&cx<W&&cy<H);
+    for(const [cx,cy] of upper)grid[UP][cy*W+cx]='schody';st._cells={lower,upper};st.fit=fit;st.place=place;return st}
 
   // ---------- jeden przebieg po siatce: biegi wspólnych ścian (para pomieszczeń) i ścian zewnętrznych (pomieszczenie + strona)
   function edgesOf(arr,W,H){const pair={},ext={},at=(x,y)=>x<0||y<0||x>=W||y>=H?OUT:arr[y*W+x];
@@ -262,6 +267,9 @@
     // pomieszczenie na rogu: ściany zewnętrzne z co najmniej dwóch stron (min. 1 m każda)
     // wejście do pomieszczenia z jednego z wymienionych (np. z holu albo wiatrołapu)
     doorFrom:(X,c)=>{const l=Math.max(0,...(c.from||[]).map(a=>X.doorLen(a,c.room,c.types||['door'])));return {g:l>=+c.meters-.01?1:0,d:fmt(l)+' m'}},
+    // ściana zewnętrzna od jednej z podanych stron świata (min. 1 m) / żadnej ściany zewnętrznej od podanych stron
+    edgeAny:(X,c)=>{const r=X.R(c.room);if(!r)return {g:0};const ok=(c.edges||[]).some(e=>(r.ext[X.side(e)]||0)*C>=1);return {g:ok?1:0}},
+    avoidEdge:(X,c)=>{const r=X.R(c.room);if(!r)return {g:1};const bad=(c.edges||[]).some(e=>(r.ext[X.side(e)]||0)>0);return {g:bad?0:1}},
     corner:(X,c)=>{const r=X.R(c.room);if(!r)return {g:0};const n=Object.values(r.ext).filter(v=>v*C>=1).length;return {g:n>=2?1:0,d:n+' '+(n===1?'strona':'strony')}},
     // powierzchnia użytkowa całego domu w widełkach (poddasze liczone jak w areaFit – 90%)
     areaRange:(X,c)=>{let t=0;for(const f of X.P.floors){const S=X.lay._st?.[f];if(!S)continue;const k=f===UP&&X.P.A.storeys==='attic'?.9:1;for(const [id,r] of Object.entries(S.rooms))if(id!=='pustka'&&id!=='schody'&&id!=='garaz')t+=r.area*k}
@@ -287,7 +295,8 @@
 
   // ---------- algorytm genetyczny (losowe ziarno = za każdym razem inne domy)
   function createRun(P,opts){opts=opts||{};const seed=opts.seed!=null?opts.seed:Math.floor(Math.random()*2**31),R=rnd(seed),N=opts.pop||60,ELITE=Math.max(2,Math.round(N*.06)),conds=opts.conditions||P.conditions;
-    const evalG=g=>{let lay=null;try{lay=build(P,g)}catch(e){lay=null}if(!lay)return {g,pen:1e9};const ev=evaluate(P,lay,conds);return {g,lay,ev,pen:ev.pen}};
+    // fix – stałe geny kształtu dla tego przebiegu (np. odbicie, wyrównanie skrzydła L) – różne przebiegi dają różne bryły
+    const evalG=g0=>{const g=opts.fix?Object.assign(g0,opts.fix):g0;let lay=null;try{lay=build(P,g)}catch(e){lay=null}if(!lay)return {g,pen:1e9};const ev=evaluate(P,lay,conds);return {g,lay,ev,pen:ev.pen}};
     let pop=[];for(let i=0;i<N;i++)pop.push(evalG(opts.from&&i<N/2?mutate(opts.from,P,R,i?.35:0):randomGenome(P,R)));pop.sort((a,b)=>a.pen-b.pen);
     let gen=0;const hist=[],pick=()=>{let b=null;for(let i=0;i<3;i++){const c=pop[Math.floor(R()*pop.length)];if(!b||c.pen<b.pen)b=c}return b};
     function step(){gen++;const next=pop.slice(0,ELITE),rate=.12+.2*Math.max(0,1-gen/40);
@@ -311,7 +320,11 @@
     for(const f of P.floors)for(const o of lay.openings[f]||[]){const k=edgeKey(TR.p(...o.a),TR.p(...o.b));openings[f][k]=o.t;
       if(o.t==='hst')variants[f][k]=o.v==='gable'?{variant:'gable'}:{variant:'hst',sill:0,height:2.2};else if(o.t==='door'&&o.v==='garage')variants[f][k]={variant:'garage'};else if(o.v&&VAR[o.v])variants[f][k]={...VAR[o.v]}}
     let stairs=[];if(lay.stairs&&!one){const s=lay.stairs,cs=s._cells.lower.map(([x,y])=>TR.p(x,y)),turn={S:0,N:180,W:90,E:270}[P.A.garden];
-      const st={id:'st1',type:'straight',rot:((s.rot+turn)%360+360)%360,width:s.width,risers:s.risers,tread:s.tread,turn:'left',x:Math.min(...cs.map(p=>p[0])),y:Math.min(...cs.map(p=>p[1]))};
+      const st={id:'st1',type:s.type||'straight',rot:((s.rot+turn)%360+360)%360,width:s.width,risers:s.risers,tread:s.tread,turn:'left',under:s.under||'open',x:0,y:0};
+      // pozycja po obrocie: dopasuj tak, żeby kratki biegu pokryły się z obróconymi kratkami z rzutu kanonicznego
+      {const S0=global.HouserStairs,want=new Set(cs.map(p=>p.join(','))),mx=Math.min(...cs.map(p=>p[0])),my=Math.min(...cs.map(p=>p[1]));let best=null;
+        if(S0)for(let dy=-4;dy<=4&&!(best&&best.hit===want.size);dy++)for(let dx=-4;dx<=4;dx++){const t={...st,x:mx+dx,y:my+dy};let c=null;try{c=S0.cells(t,C,2.8,TR.W,TR.H)}catch(_){}if(!c)continue;const hit=c.lower.filter(p=>want.has(p.join(','))).length-Math.abs(c.lower.length-want.size);if(!best||hit>best.hit)best={hit,x:t.x,y:t.y}}
+        if(best){st.x=best.x;st.y=best.y}else{st.x=mx;st.y=my}}
       const S=global.HouserStairs;let c=null;if(S){try{c=S.cells(st,C,2.8,TR.W,TR.H)}catch(_){}}
       if(c){for(let i=0;i<state[UP].length;i++)if(state[UP][i]==='schody')state[UP][i]='hol_gora';for(const [x,y] of c.upper)state[UP][y*TR.W+x]='schody';st._cells={lower:c.lower,upper:c.upper}}
       stairs=[st]}
