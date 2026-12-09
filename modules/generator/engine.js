@@ -377,7 +377,7 @@
     const ridgeX=TR.W>=TR.H,A=P.A,ridge=ridgeX?'east-west':'north-south',RS=A.roofStyle||'classic',barn=RS==='barn';
     const base={eaveOverhang:barn?0:.6,gableOverhang:barn?0:.4,soffit:barn?'none':'wood',ridge,groundHeight:2.8};
     const elev=one?{...base,upperType:'none',upperHeight:2.6,kneeWall:1,roofPitch:barn?40:RS==='flat'?10:35}:A.storeys==='attic'?{...base,upperType:'attic',upperHeight:2.6,kneeWall:1.2,roofPitch:40}:{...base,upperType:'full',upperHeight:2.7,kneeWall:1,roofPitch:25};
-    // dach z części (parterowy): każdy blok bryły to część; skrzydło L i garaż – dach płaski albo taki sam jak dom
+    // dach z części: każdy blok bryły to część (w domu z piętrem – niższe bloki z niższym dachem); skrzydło L i garaż – dach płaski albo taki sam jak dom
     const lowSet=new Set(one?[]:(lay.low||[]));
     let roof=null;if(one||lay.low){const rect=b=>{const ps=[TR.p(b.x,b.y),TR.p(b.x+b.w-1,b.y+b.h-1)];return {x0:Math.min(ps[0][0],ps[1][0]),y0:Math.min(ps[0][1],ps[1][1]),x1:Math.max(ps[0][0],ps[1][0]),y1:Math.max(ps[0][1],ps[1][1])}};
       const groups=[];for(const b of lay.blocks){const bi=lay.blocks.indexOf(b),lowB=lowSet.has(bi),wingB=one?b.wing:lowB,flat=RS==='flat'||(wingB&&A.wingRoof==='flat'),r=rect(b),g=groups.find(g=>g.flat===flat&&!flat&&g.low===lowB&&((g.r.y0===r.y0&&g.r.y1===r.y1&&(g.r.x1+1===r.x0||r.x1+1===g.r.x0))||(g.r.x0===r.x0&&g.r.x1===r.x1&&(g.r.y1+1===r.y0||r.y1+1===g.r.y0))));

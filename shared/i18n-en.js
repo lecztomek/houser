@@ -4650,5 +4650,6 @@ window.HOUSER_I18N_EN={"Pomieszczenia bez okna":"Rooms without a window",
 "Niższa część dostanie własny, niższy dach (płaski albo dwuspadowy – wybierzesz w wyglądzie). Część bez korytarza najlepiej zostawić parterową.":"The lower part gets its own, lower roof (flat or gable – choose it under appearance). A part without a corridor is best left single-storey.",
 "parterowa":"single-storey",
 "garaż zawsze parterowy":"the garage is always single-storey",
-"Najpierw zatwierdź parter.":"Approve the ground floor first."
+"Najpierw zatwierdź parter.":"Approve the ground floor first.",
+"w kształcie L (część może być parterowa)":"L-shaped (one part may be single-storey)"
 };

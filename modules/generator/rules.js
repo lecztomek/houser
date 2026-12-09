@@ -38,7 +38,7 @@
   // step – krok kreatora: bryla / program / reguly / okna / decyzje
   const QUESTIONS=[
     {id:'storeys',step:'bryla',label:'Kondygnacje',type:'choice',def:'1',options:[['1','parterowy'],['attic','z poddaszem użytkowym'],['full','piętrowy (pełne piętro)']]},
-    {id:'shape',step:'bryla',label:'Kształt bryły',type:'choice',def:'any',options:[['any','dowolny – niech generator wybierze'],['rect','prostokąt'],['barn','stodoła (wąski, długi)'],['L','w kształcie L (parterowy)']]},
+    {id:'shape',step:'bryla',label:'Kształt bryły',type:'choice',def:'any',options:[['any','dowolny – niech generator wybierze'],['rect','prostokąt'],['barn','stodoła (wąski, długi)'],['L','w kształcie L (część może być parterowa)']]},
     {id:'areaMin',step:'bryla',label:'Powierzchnia użytkowa od (m²)',type:'number',min:0,max:400,def:0,ph:'policz z liczby osób'},
     {id:'areaMax',step:'bryla',label:'Powierzchnia użytkowa do (m²)',type:'number',min:0,max:400,def:0,ph:'policz z liczby osób'},
     {id:'roofStyle',step:'bryla',label:'Styl domu i dachu',type:'choice',def:'barn',options:[['barn','nowoczesna stodoła – 40°, bez okapów, biała rama'],['classic','klasyczny – 35°, dachówka, okapy'],['flat','nowoczesny z płaskim dachem']]},
