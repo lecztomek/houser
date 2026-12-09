@@ -22,7 +22,8 @@
       entrance:{name:'Wejściowe z doświetlem',sill:0,height:2.3,glassTop:true},
       knee:{name:'Niskie – do schowka pod skosem',sill:0,height:1.0},
       glass:{name:'Szklane (skrzydło ze szkła hartowanego)',sill:0,height:2.05,glass:true},
-      glassSliding:{name:'Szklane przesuwne',sill:0,height:2.05,glass:true,sliding:true}
+      glassSliding:{name:'Szklane przesuwne',sill:0,height:2.05,glass:true,sliding:true},
+      garage:{name:'Brama garażowa segmentowa',sill:0,height:2.25,garage:true}
     },
     hst:{
       hst:{name:'HST – przesuwne tarasowe',sill:0,height:2.35},
@@ -37,7 +38,7 @@
   // pełny opis otworu: {base, variant, name, sill, height, shape, ...}
   // drzwi rysowane na kilku kratkach to jedne drzwi: kratka bez własnych ustawień bierze je od najbliższej kratki tych samych drzwi
   function doorData(project,floor,key){const V=project?.openingVariants?.[floor]||{};if(V[key])return V[key];const ops=project?.openings?.[floor]||{},[o,aS,bS]=key.split(':'),a=+aS,b=+bS,at=o==='h'?a:b,k=i=>o==='h'?'h:'+i+':'+b:'v:'+a+':'+i;
-    for(let d=1;d<=4;d++)for(const s of [-1,1]){let ok=true;for(let j=1;j<=d;j++)if(ops[k(at+s*j)]!=='door'){ok=false;break}if(ok&&V[k(at+s*d)])return V[k(at+s*d)]}return null}
+    for(let d=1;d<=24;d++)for(const s of [-1,1]){let ok=true;for(let j=1;j<=d;j++)if(ops[k(at+s*j)]!=='door'){ok=false;break}if(ok&&V[k(at+s*d)])return V[k(at+s*d)]}return null}
   function resolve(project,floor,key,base){
     const v=(base==='door'?doorData(project,floor,key):project?.openingVariants?.[floor]?.[key])||{},list=VARIANTS[base]||{},id=list[v.variant]?v.variant:DEFAULT[base],def=list[id]||{sill:0,height:2.1,name:base};
     return {...def,base,variant:id,slope:v.slope==='manual'?'manual':'roof',angle:Number.isFinite(+v.angle)&&v.angle!==''&&v.angle!=null?+v.angle:45,rise:v.rise==='left'?'left':'right',blind:v.blind||'',sill:Number.isFinite(+v.sill)&&v.sill!==''&&v.sill!=null?+v.sill:def.sill,height:Number.isFinite(+v.height)&&v.height!==''&&v.height!=null?+v.height:def.height};

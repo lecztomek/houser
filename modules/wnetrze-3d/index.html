@@ -630,7 +630,8 @@ function doorGroups(f,bases=DOOR_BASES){const c=grid().cellMeters,groups={},out=
     const A=o==='h'?roomAt(f,a,b-1):roomAt(f,a-1,b),B=roomAt(f,a,b),inA=cellClass(f,A)==='room',inB=cellClass(f,B)==='room';if(!inA&&!inB)continue;
     const line=o==='h'?b:a,along=o==='h'?a:b,gk=[o,line,A,B,base].join('|');(groups[gk]=groups[gk]||{o,line,A,B,inA,inB,base,items:[]}).items.push({key,along})}
   for(const g of Object.values(groups)){g.items.sort((p,q)=>p.along-q.along);let cur=null;
-    for(const it of g.items){if(cur&&it.along===cur.to+1&&cur.keys.length<4){cur.to=it.along;cur.keys.push(it.key)}else{if(cur)out.push(cur);cur={...g,from:it.along,to:it.along,keys:[it.key]}}}if(cur)out.push(cur)}
+    const c0=grid().cellMeters,gar=k=>!!HouserOpenings.resolve(project,f,k,'door')?.garage; // jedne drzwi: do 2 m (brama garażowa do 6 m)
+    for(const it of g.items){if(cur&&it.along===cur.to+1&&(cur.keys.length+1)*c0<=(gar(cur.keys[0])?6:2)+1e-6){cur.to=it.along;cur.keys.push(it.key)}else{if(cur)out.push(cur);cur={...g,from:it.along,to:it.along,keys:[it.key]}}}if(cur)out.push(cur)}
   for(const d of out){const v=d.keys.map(k=>project.openingVariants?.[f]?.[k]).find(Boolean)||{};d.info=HouserOpenings.resolve(project,f,d.keys[0],'door');
     d.exterior=!(d.inA&&d.inB);d.swing=d.exterior?(d.inA?'a':'b'):(v.swing==='b'?'b':'a');d.hinge=v.hinge==='end'?'end':'start';
     d.sliding=!!d.info.sliding||d.base==='slidingDoor';d.leaves=d.info.leaves===2?2:1;d.s0=d.from*c;d.s1=(d.to+1)*c;d.L=d.line*c;
@@ -644,6 +645,8 @@ function doorModeFor(f,key){const v=project.openingVariants?.[f]?.[key]?.view;re
 function addDoorLeaves(){
   for(const f of ['ground','upper']){const base=floorBase(f);for(const d of doorGroups(f)){const mode=doorModeFor(f,d.keys[0]);if(mode==='none')continue;
     const gl=!!d.info?.glass,th=gl?.02:.045,col=gl?'#9fd3ee':codedOn()?SCENE_CODE.door[0]:d.exterior?'#7c5a3e':'#f4f2ee',edge=gl?'#64748b':d.exterior?'#4b3726':'#a8a29e',op=gl?{stroke:edge,line:.6,alpha:.32,kind:'glass'}:{stroke:edge,line:.6},hc='#3f3f46',ho={stroke:hc,line:.4};
+    if(d.info?.garage){const mid0=d.exterior?(d.inA?1:-1)*WALL_EXT*.25:0,gc=codedOn()?SCENE_CODE.door[0]:'#6b7280',go={stroke:'#374151',line:.6},n=Math.max(3,Math.round(d.h/.55)); // brama segmentowa: zamknięta w licu ściany, poziome panele
+      for(let i=0;i<n;i++)doorBox(d,base,d.s0+.02,d.s1-.02,mid0-.02,mid0+.02,i*d.h/n+.005,(i+1)*d.h/n-.005,gc,go);continue}
     const sg=d.swing==='a'?-1:1,mid=d.exterior?(d.inA?1:-1)*WALL_EXT*.25:0,face=d.exterior?(d.inA?0:0):WALL_IN/2,W=d.s1-d.s0,y1=d.h;
     const leaf=(hp,dir,w)=>{ // hp – oś zawiasu, dir – w którą stronę otworu leży skrzydło (+1/-1), w – szerokość skrzydła
       if(mode==='closed'){doorBox(d,base,hp,hp+dir*w,mid-th/2,mid+th/2,0,y1,col,op);

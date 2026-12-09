@@ -1,9 +1,9 @@
 {
  "bialy-dom-l.json": {
   "overall": 7.9,
-  "cost": 1101386,
-  "Qh": 9726,
-  "bills": 2002,
+  "cost": 1100849,
+  "Qh": 9792,
+  "bills": 1927,
   "area": 168.5,
   "mods": {
    "Przepisy": 9.5,
@@ -13,7 +13,7 @@
    "Nasłonecznienie": 2.9,
    "Energia": 5.9,
    "Ocieplenie i elewacja": 7.6,
-   "Wygląd": 8.2,
+   "Wygląd": 8.3,
    "Balkony": null,
    "Hydraulika": 8.8,
    "Ogrzewanie": 9.5,
@@ -26,7 +26,7 @@
    "Wyposażenie": 6.1,
    "Elektryka": 8.8,
    "Fotowoltaika": 8.8,
-   "Wentylacja": 9,
+   "Wentylacja": 8.9,
    "Rekuperacja": 10
   }
  },
