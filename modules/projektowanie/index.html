@@ -81,7 +81,7 @@ select,input[type="number"],input[type="text"],input[type="search"]{border:1px s
         <div id="sizeBar" class="sizeBar"></div>
         <div class="meta"><span id="floorLabel"></span><span id="paintedInfo"></span></div>
         <div class="planScroller">
-          <div id="planWrap" class="planWrap">
+          <div id="planWrap" class="planWrap"><div id="brushGhost" style="position:absolute;display:none;pointer-events:none;z-index:6;border:2px solid #2563eb;background:rgba(37,99,235,.12);border-radius:2px"></div>
             <span id="compassTop" class="compass top">N</span><span id="compassRight" class="compass right">E</span><span id="compassBottom" class="compass bottom">S</span><span id="compassLeft" class="compass left">W</span>
             <svg id="outdoorSvg" class="overlaySvg outdoorSvg" aria-label="Tarasy i pergole"></svg>
             <div id="plan" class="plan" aria-label="Siatka domu"></div>
@@ -492,8 +492,13 @@ function renderSizeBar(){const bar=$('sizeBar');if(!bar)return;bar.innerHTML='';
   grp('Pędzel',brushM(),setBrushSize,paint?'Wielkość pędzla przy malowaniu pomieszczeń i gumce':'Pędzel działa w trybie Pomieszczenia i Gumka pól',!paint);
   grp('Siatka widoku',Math.max(VIEW_M,CELL_M||.25),setViewGrid,'Co ile metrów rysowane są linie siatki na rzucie (dom jest zawsze zapisany w kratkach 0,25 m)')}
 // pędzel n × n kratek, wyśrodkowany na kratce pod kursorem
-function paintIndex(i,useErase){const n=(mode==='room'||mode==='eraseRoom')?brushCells():1;if(n>1){const x0=i%W-Math.floor((n-1)/2),y0=Math.floor(i/W)-Math.floor((n-1)/2);let ch=false;for(let y=y0;y<y0+n;y++)for(let x=x0;x<x0+n;x++)if(x>=0&&y>=0&&x<W&&y<H&&paintOne(y*W+x,useErase,true))ch=true;if(ch)renderAfterBaseEdit();return}paintOne(i,useErase)}
+// pędzel n × n kratek wyrównany do siatki pędzla (1 m pędzel = pola 1 × 1 m, nie „pływa” co 0,25 m)
+function brushBlock(i){const n=brushCells();return {n,x0:Math.floor((i%W)/n)*n,y0:Math.floor(Math.floor(i/W)/n)*n}}
+function paintIndex(i,useErase){const n=(mode==='room'||mode==='eraseRoom')?brushCells():1;if(n>1){const {x0,y0}=brushBlock(i);let ch=false;for(let y=y0;y<y0+n;y++)for(let x=x0;x<x0+n;x++)if(x>=0&&y>=0&&x<W&&y<H&&paintOne(y*W+x,useErase,true))ch=true;if(ch)renderAfterBaseEdit();return}paintOne(i,useErase)}
 function paintOne(i,useErase,batch){if(mode==='chimney'||mode==='eraseChimney'){const erase=mode==='eraseChimney'||useErase;if(erase){if(!chimney.has(i))return;chimney.delete(i);}else{if(chimney.has(i))return;chimney.add(i);}renderAfterBaseEdit();return;}const value=useErase?null:brush;if(state[floor][i]===value)return;state[floor][i]=value;refreshCell(i);if(!batch)renderAfterBaseEdit();return true;}
+function showGhost(e){const gh=$('brushGhost');if(!gh)return;const cell=['room','eraseRoom'].includes(mode)&&brushCells()>1?cellFromPointer(e):null;if(!cell||!plan.contains(cell)){gh.style.display='none';return}
+  const {n,x0,y0}=brushBlock(Number(cell.dataset.i)),w=Math.min(n,W-x0),h=Math.min(n,H-y0);gh.style.display='block';gh.style.left=(plan.offsetLeft+2+x0*PX)+'px';gh.style.top=(plan.offsetTop+2+y0*PX)+'px';gh.style.width=(w*PX)+'px';gh.style.height=(h*PX)+'px';gh.style.borderColor=mode==='eraseRoom'?'#dc2626':'#2563eb'}
+plan.addEventListener('pointerleave',()=>{const gh=$('brushGhost');if(gh)gh.style.display='none'});
 function cellFromPointer(e){const el=document.elementFromPoint(e.clientX,e.clientY);return el&&el.closest?el.closest('.cell'):null;}
 function editEdge(k,useErase){if(!k)return;if(useErase){if(openings[floor][k]!=null){delete openings[floor][k];renderAfterOpeningEdit();}return;}if(mode!=='edge'||!edgeTool)return;if(!canPlaceType(floor,k,edgeTool))return;if(openings[floor][k]===edgeTool)return;openings[floor][k]=edgeTool;renderAfterOpeningEdit();}
 function edgeFromPointer(e){const el=document.elementFromPoint(e.clientX,e.clientY);return el&&el.closest?el.closest('.edgeHit'):null;}
@@ -509,7 +514,7 @@ function furnitureById(id){return(furniture[floor]||[]).find(x=>x.id===id)||null
 function normalizeFurnitureRect(a,b){const x=Math.min(a.x,b.x),y=Math.min(a.y,b.y),w=Math.max(SNAP_M,Math.abs(a.x-b.x)),h=Math.max(SNAP_M,Math.abs(a.y-b.y));return{x:snap(x),y:snap(y),w:snap(w),h:snap(h)};}
 
 plan.addEventListener('pointerdown',e=>{if(!definition||!['room','eraseRoom','chimney','eraseChimney'].includes(mode))return;const cell=e.target.closest('.cell');if(!cell)return;e.preventDefault();pushHistory();painting=true;dragErase=mode==='eraseRoom'||mode==='eraseChimney'||e.button===2;paintIndex(Number(cell.dataset.i),dragErase);try{plan.setPointerCapture(e.pointerId);}catch(_){}});
-plan.addEventListener('pointermove',e=>{if(!painting||!['room','eraseRoom','chimney','eraseChimney'].includes(mode))return;const cell=cellFromPointer(e);if(cell&&plan.contains(cell))paintIndex(Number(cell.dataset.i),dragErase);});
+plan.addEventListener('pointermove',e=>{showGhost(e);if(!painting||!['room','eraseRoom','chimney','eraseChimney'].includes(mode))return;const cell=cellFromPointer(e);if(cell&&plan.contains(cell))paintIndex(Number(cell.dataset.i),dragErase);});
 plan.addEventListener('pointerup',()=>{painting=false;});plan.addEventListener('pointercancel',()=>{painting=false;});plan.addEventListener('contextmenu',e=>e.preventDefault());
 edgeSvg.addEventListener('pointerdown',e=>{if(!definition||!['edge','eraseOpening'].includes(mode))return;const k=edgeKeyAt(e);if(!k)return;e.preventDefault();pushHistory();painting=true;dragErase=mode==='eraseOpening'||e.button===2;editEdge(k,dragErase);try{edgeSvg.setPointerCapture(e.pointerId);}catch(_){}});
 edgeSvg.addEventListener('pointermove',e=>{if(!painting||!['edge','eraseOpening'].includes(mode))return;const k=edgeKeyAt(e);if(k)editEdge(k,dragErase);});edgeSvg.addEventListener('pointerup',()=>{painting=false;});edgeSvg.addEventListener('pointercancel',()=>{painting=false;});edgeSvg.addEventListener('contextmenu',e=>e.preventDefault());
