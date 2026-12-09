@@ -36,7 +36,7 @@
       eaveOverhang:clamp(num(e.eaveOverhang,DEF.eaveOverhang),0,1.5),   // okap – wysunięcie dachu przed ściany okapowe [m]
       gableOverhang:clamp(num(e.gableOverhang,DEF.gableOverhang),0,1.5), // wysunięcie dachu przed ściany szczytowe [m]
       soffit:SOFFITS[e.soffit]?e.soffit:DEF.soffit,                    // podbitka
-      roofShape:e.roofShape==='rect'?'rect':'auto',                   // dach dopasowany do obrysu (L, T…) albo jeden nad prostokątem siatki
+      roofShape:['rect','manual'].includes(e.roofShape)?e.roofShape:'auto', // dach dopasowany do obrysu (L, T…), jeden nad prostokątem siatki albo malowany na rzucie (project.roof.parts)
       roofType:e.roofType==='stepped'?'stepped':'gable',               // dwuspadowy / z uskokiem przy kalenicy
       roofStep:clamp(num(e.roofStep,.8),.2,2.5),                        // wysokość uskoku [m]
       stepHigh:['north','east','south','west'].includes(e.stepHigh)?e.stepHigh:'south', // wyższa połać patrzy na…
@@ -140,7 +140,33 @@
     if(n&&n.roofType==='stepped'&&w.main){const fa=faceDir(top,w.slopeX?'left':'top'),fb=faceDir(top,w.slopeX?'right':'bottom'),hiA=n.stepHigh===fb?false:true,dr=Math.min(half-.5,n.roofStep/(2*tan));
       if(dr>0){w.r=hiA?half+dr:half-dr;w.step=2*dr*tan;w.highA=hiA;w.highDir=hiA?fa:fb}}
     w.topA=w.eave+tan*w.r;w.topB=w.eave+tan*(S-w.r);w.top=Math.max(w.topA,w.topB);return w}
-  function roofWings(project){const e=project?.elevationSettings||{},n=normalize(e,9),top=project?.orientation?.top,ws=roofWings0(project);
+  // ---------- dach malowany na rzucie (elevationSettings.roofShape 'manual'): project.roof.parts =
+  // [{id, name, cells:[[x,y]…] (kratki siatki domu), type:'gable'|'stepped'|'mono'|'flat'|'hip', ridge:'north-south'|'east-west',
+  //   low:kierunek świata, w który opada dach jednospadowy, level:'top'|'low'|'custom', eave:[m] (custom), pitch:[°], eaves:false = bez okapów,
+  //   step:[m], stepHigh:kierunek wyższej połaci (uskok)}]
+  // Każda część to prostokąt obejmujący jej kratki – jedno „skrzydło” dachu.
+  const PART_TYPES={gable:'dwuspadowy',stepped:'dwuspadowy z uskokiem',mono:'jednospadowy',flat:'płaski',hip:'kopertowy (czterospadowy)'};
+  const sideOfDir=(top,dir)=>{const b=Math.max(0,DIRS4.indexOf(top||'north')),d=DIRS4.indexOf(dir);return d<0?null:['top','right','bottom','left'][(d-b+4)%4]};
+  function partWings(project){const g=project.grid||project.definitionSnapshot?.grid,c=g.cellMeters,e=project.elevationSettings||{},n0=normalize(e,9),top=project.orientation?.top,eaveA=geometry(e,9).eave,out=[];
+    (project.roof?.parts||[]).forEach((p,i)=>{const cs=(p.cells||[]).filter(q=>Array.isArray(q));if(!cs.length)return;let x0=Infinity,y0=Infinity,x1=-1,y1=-1;for(const [x,y] of cs){x0=Math.min(x0,x);y0=Math.min(y0,y);x1=Math.max(x1,x);y1=Math.max(y1,y)}
+      const type=PART_TYPES[p.type]?p.type:'gable',pitch=clamp(num(p.pitch,n0.roofPitch),type==='flat'?0:5,60),tan=Math.tan(pitch*Math.PI/180),eaves=p.eaves!==false;
+      const w={x0:x0*c,z0:y0*c,x1:(x1+1)*c,z1:(y1+1)*c,level:p.level==='low'?'low':'top',main:out.length===0,part:p.id||('p'+i),name:p.name||'',kind:type,pitch,
+        eave:p.level==='low'?n0.groundHeight:p.level==='custom'?clamp(num(p.eave,eaveA),1.5,15):eaveA,eo:eaves?n0.eaveOverhang:0,go:eaves?n0.gableOverhang:0,free0:true,free1:true,manual:true};
+      if(type==='mono'){const sd=sideOfDir(top,p.low||'south')||'bottom';w.slopeX=sd==='left'||sd==='right';w.lowA=sd==='left'||sd==='top'}
+      else w.slopeX=slopesAcrossX(p.ridge==='north-south'?'north-south':'east-west',top);
+      w.span=w.slopeX?w.x1-w.x0:w.z1-w.z0;w.l0=w.slopeX?w.z0:w.x0;w.l1=w.slopeX?w.z1:w.x1;const S=w.span,half=S/2;
+      w.rise=type==='flat'?0:tan*half;w.r=half;w.step=0;
+      if(type==='mono'){w.r=w.lowA?S:0;w.mono=true}
+      if(type==='flat')w.flat=true;
+      if(type==='hip')w.hip=true;
+      if(type==='stepped'){const fa=faceDir(top,w.slopeX?'left':'top'),fb=faceDir(top,w.slopeX?'right':'bottom'),hiA=p.stepHigh===fb?false:true,dr=Math.min(half-.5,clamp(num(p.step,.8),.2,2.5)/(2*tan));
+        if(dr>0){w.r=hiA?half+dr:half-dr;w.step=2*dr*tan;w.highA=hiA;w.highDir=hiA?fa:fb}}
+      w.topA=w.eave+tan*(type==='flat'?0:w.r);w.topB=w.eave+tan*(type==='flat'?0:S-w.r);if(type==='hip'){w.topA=w.topB=w.eave+tan*Math.min(half,(w.l1-w.l0)/2)}
+      w.top=Math.max(w.topA,w.topB);out.push(w)});
+    return out}
+  function roofWings(project){const e=project?.elevationSettings||{},n=normalize(e,9),top=project?.orientation?.top;
+    if(n.roofShape==='manual'&&project?.roof?.parts?.length){const pw=partWings(project);if(pw.length)return pw}
+    const ws=roofWings0(project);
     for(const w of ws){if(w.r==null)ridgeOf(w,n,top)}if(n.roofType==='stepped'&&ws.length&&ws[0].legacy&&ws[0].step>0)ws[0].legacy=false; // dach z uskokiem rysują moduły skrzydeł
     return ws}
   function roofWings0(project){const g=project.grid||project.definitionSnapshot?.grid;if(!g)return [];const c=g.cellMeters,W=g.width,H=g.height,e=project.elevationSettings||{};
@@ -209,7 +235,7 @@
     return wings}
   // wysokość połaci nad punktem (m od terenu) – najwyższe skrzydło nad punktem; null = poza dachem
   function roofYAt(wings,x,z){let best=null;for(const w of wings){const a=w.slopeX?x:z,a0=w.slopeX?w.x0:w.z0,l=w.slopeX?z:x;if(a<a0-1e-6||a>a0+w.span+1e-6||l<w.l0-1e-6||l>w.l1+1e-6)continue;
-      const r=w.r??w.span/2,y=w.eave+(a-a0<r?a-a0:a0+w.span-a)*(w.rise/(w.span/2));if(best==null||y>best)best=y}return best}
+      const r=w.r??w.span/2,tn=w.span>0?w.rise/(w.span/2):0;let d=a-a0<r?a-a0:a0+w.span-a;if(w.hip)d=Math.min(a-a0,a0+w.span-a,l-w.l0,w.l1-l);const y=w.eave+Math.max(0,d)*tn;if(best==null||y>best)best=y}return best}
   // skrzydło, pod którym leży punkt (bez przedłużeń)
   function wingAt(wings,x,z){let best=null;for(const w of wings)if(x>=w.x0-1e-6&&x<=w.x1+1e-6&&z>=w.z0-1e-6&&z<=w.z1+1e-6&&(!best||w.top>best.top))best=w;return best}
   // komin: sąsiadujące kratki komina = jeden blok (przy siatce 0,25 m komin 0,5 × 0,5 m to 4 kratki, a nie 4 osobne słupki)
@@ -219,5 +245,5 @@
       while(st.length){const m=st.pop(),x=m%W,y=Math.floor(m/W);x0=Math.min(x0,x);y0=Math.min(y0,y);x1=Math.max(x1,x);y1=Math.max(y1,y);
         for(const k of [x>0?m-1:-1,x<W-1?m+1:-1,m-W,m+W])if(k>=0&&set.has(k)&&!seen.has(k)){seen.add(k);st.push(k)}}
       out.push({x0:x0*c,z0:y0*c,x1:(x1+1)*c,z1:(y1+1)*c})}return out}
-  global.HouserModel={chimneyBlocks,roofRange,roofWings,roofYAt,wingAt,DEF,SOFFITS,normalize,geometry,toSaved,slopesAcrossX,outdoorCells,outdoorFromMap,outdoorMap,outdoorCorners,outdoorGeom,SIDE_KINDS};
+  global.HouserModel={PART_TYPES,partWings,chimneyBlocks,roofRange,roofWings,roofYAt,wingAt,DEF,SOFFITS,normalize,geometry,toSaved,slopesAcrossX,outdoorCells,outdoorFromMap,outdoorMap,outdoorCorners,outdoorGeom,SIDE_KINDS};
 })(window);

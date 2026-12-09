@@ -69,8 +69,13 @@
     let flatA=0;if(!rr.full)for(let y=0;y<H;y++)for(let x=0;x<W;x++){if(!occ(lo,x,y))continue;const a=(across?y+.5:x+.5)*c;if(a<rr.l0||a>rr.l1)flatA+=c2}
     Object.assign(q,{roofA,roofL,flatA,roofInnerA:2*(span/2)/cos*roofL,soffitA:G.soffit==='none'?0:2*eo*(roofL+2*go)+2*go*2*slope,gutter:2*(roofL+2*go)});
     // dach ze skrzydeł: suma połaci skrzydeł (bez części schowanej w dachu głównym), stropodach tam, gdzie nie ma żadnego skrzydła
-    if(multi){let rA=0,iA=0,sA=0,gut=0,L=0;for(const w of wings){const own=w.slopeX?w.z1-w.z0:w.x1-w.x0,g2=go*((w.free0?1:0)+(w.free1?1:0)),sl=(w.span/2+eo)/cos,len=own+g2;rA+=2*sl*len;iA+=2*(w.span/2)/cos*own;sA+=2*eo*len+g2*2*sl;gut+=2*len;L+=own}
-      let fA=0;for(let y=0;y<H;y++)for(let x=0;x<W;x++)if(occ(lo,x,y)&&HouserModel.roofYAt(wings,(x+.5)*c,(y+.5)*c)==null)fA+=c2;
+    if(multi){let rA=0,iA=0,sA=0,gut=0,L=0,fA=0;for(const w of wings){const own=w.slopeX?w.z1-w.z0:w.x1-w.x0,eoW=w.eo??eo,goW=w.go??go,cw=Math.cos((w.pitch??G.roofPitch)*Math.PI/180)||cos;
+        // części dachu malowanego: płaski = stropodach, jednospadowy – jedna połać, kopertowy – okap dookoła
+        if(w.flat){fA+=(w.x1-w.x0)*(w.z1-w.z0);L+=own;continue}
+        if(w.mono){const len=own+2*goW,sl=(w.span+eoW)/cw;rA+=sl*len;iA+=w.span/cw*own;sA+=eoW*len+2*goW*sl;gut+=len;L+=own;continue}
+        if(w.hip){const len=own+2*eoW,sp=w.span+2*eoW;rA+=sp*len/cw;iA+=w.span*own/cw;sA+=sp*len-w.span*own;gut+=2*(len+sp);L+=own;continue}
+        const g2=goW*((w.free0?1:0)+(w.free1?1:0)),sl=(w.span/2+eoW)/cw,len=own+g2;rA+=2*sl*len;iA+=2*(w.span/2)/cw*own;sA+=2*eoW*len+g2*2*sl;gut+=2*len;L+=own}
+for(let y=0;y<H;y++)for(let x=0;x<W;x++)if(occ(lo,x,y)&&HouserModel.roofYAt(wings,(x+.5)*c,(y+.5)*c)==null)fA+=c2;
       Object.assign(q,{roofA:rA,roofL:L,flatA:fA,roofInnerA:iA,soffitA:G.soffit==='none'?0:sA,gutter:gut,wings})}
     // balkony: powierzchnia, wystające / nad parterem, styk płyty ze ścianą (mostek cieplny)
     const bal={area:0,cantA:0,overA:0,contact:0,psiL:0,rail:0,n:0},bset=new Set();for(const b of project.balconies||[])for(const [x,y] of b.cells||[])bset.add(x+','+y);

@@ -300,6 +300,19 @@ const base=JSON.parse(fs.readFileSync(path.join(ROOT,'examples','uklad-domu-v7.j
   const yes=W.HouserModel.roofWings(bw),no=W.HouserModel.roofWings({...bw,elevationSettings:{...bw.elevationSettings,balconyRoof:'no'}});
   ok(W.HouserModel.roofYAt(yes,3,8.5)!=null&&W.HouserModel.roofYAt(no,3,8.5)==null&&W.HouserModel.roofYAt(no,3,3)!=null&&W.HouserModel.roofYAt(no,1,3)==null&&W.HouserModel.roofYAt(yes,1,3)==null,'dach nad balkonami: „tak” przykrywa narożnik (loggia), „nie” – balkony otwarte, pas piętra z własnym dachem')}}
 
+// dach malowany na rzucie (części): przełączenie z automatu daje ten sam dach; płaski / jednospadowy / kopertowy – wysokości, ilości, PV
+{const ld=f=>JSON.parse(fs.readFileSync(path.join(ROOT,'examples',f),'utf8')),M=W.HouserModel;
+ for(const f of ['zefir-2.json','uklad-domu-v7.json']){const p=ld(f),g=p.grid,c=g.cellMeters,a=M.roofWings(p)[0],cells=[];for(let y=0;y<g.height;y++)for(let x=0;x<g.width;x++)cells.push([x,y]);
+  const m=JSON.parse(JSON.stringify(p));m.elevationSettings={...m.elevationSettings,roofShape:'manual'};m.roof={parts:[{id:'a',cells,type:'gable',ridge:m.elevationSettings.ridge==='north-south'?'north-south':'east-west',level:'top',pitch:M.normalize(m.elevationSettings,9).roofPitch,eaves:true}]};
+  const b=M.roofWings(m)[0],qa=W.HouserQuantities.compute(p),qb=W.HouserQuantities.compute(m);ok(Math.abs(a.top-b.top)<1e-6&&a.slopeX===b.slopeX&&Math.abs(qa.roofA-qb.roofA)<.01,f+': dach malowany jedną częścią = dach z automatu ('+qb.roofA.toFixed(1)+' m²)')}
+ const c=.25,Wd=64,Hd=32,gr=Array(Wd*Hd).fill('salon'),cellsOf=(x0,y0,x1,y1)=>{const o=[];for(let y=y0/c;y<y1/c;y++)for(let x=x0/c;x<x1/c;x++)o.push([x,y]);return o};
+ const def={version:7,name:'T',grid:{width:Wd,height:Hd,cellMeters:c},floorOrder:['ground','upper'],floors:{ground:{name:'P',rooms:[{id:'salon',name:'Salon',kind:'room'}]},upper:{name:'U',rooms:[]}}};
+ for(const t of ['flat','mono','hip']){const p={version:7,definitionSnapshot:def,grid:{...def.grid},state:{ground:gr,upper:Array(Wd*Hd).fill(null)},openings:{ground:{},upper:{}},orientation:{top:'north'},elevationSettings:{upperType:'none',roofShape:'manual'},pvSettings:{enabled:true,size:'max',slopes:'all'},
+   roof:{parts:[{id:'a',cells:cellsOf(0,0,10,8),type:'gable',ridge:'east-west',level:'top',pitch:40,eaves:false},{id:'b',cells:cellsOf(10,0,16,8),type:t,low:'east',ridge:'north-south',level:'top',pitch:20,eaves:t!=='flat'}]}};
+  const w=M.roofWings(p),q=W.HouserQuantities.compute(p),R=W.HouserPV.compute(p),C=W.HouserCost.compute(p),yW=M.roofYAt(w,10.2,4),yE=M.roofYAt(w,15.8,4);
+  ok(w.length===2&&w[0].eo===0&&fin(q.roofA)&&q.roofA>0&&fin(C.total)&&R.slopes.every(s=>fin(s.prod))&&(t==='flat'?q.flatA>=47&&Math.abs(yW-yE)<1e-9:t==='mono'?yW>yE+1.5:Math.abs(yW-yE)<1e-9&&M.roofYAt(w,13,4)>yW+.5),
+   'dach malowany: część '+t+' ('+[q.roofA.toFixed(1),q.flatA.toFixed(1),yW.toFixed(2),yE.toFixed(2)].join(' / ')+')')}}
+
 // teren ze spadkiem (Działka) i fundamenty z piwnicą
 {const ld=f=>JSON.parse(fs.readFileSync(path.join(ROOT,'examples',f),'utf8')),SI=W.HouserSite,FD=W.HouserFoundation;
  for(const f of examples){const p=ld(f);ok(SI.evaluate(p).terrain.flat&&FD.evaluate(p).Q.maxWall-FD.evaluate(p).Q.minWall<1e-9,f+': teren płaski – równe ściany fundamentowe')}

@@ -225,6 +225,11 @@ function upperEdgeHeight(orient,x,y,c){
 function addRoof3D(){
   if(!roofEnabled())return; const r=roofSpec(),col='#ece9e3',stroke='#c8c2b8';
   const mw=roofWingsMulti();if(mw){for(const w of mw){const S=w.span,h=w.r??S/2,tA=w.topA??w.top,tB=w.topB??w.top,A0=w.slopeX?w.x0:w.z0,P=(a,l,y)=>w.slopeX?[A0+a,y,l]:[l,y,A0+a];
+    // części dachu malowanego: płaski (sufit), jednospadowy (jedna połać), kopertowy (cztery połacie)
+    if(w.flat){addQuad(P(0,w.l0,w.eave),P(S,w.l0,w.eave),P(S,w.l1,w.eave),P(0,w.l1,w.eave),col,{stroke,line:.55});continue}
+    if(w.mono){const aLo=w.lowA?0:S,aHi=w.lowA?S:0;addQuad(P(aLo,w.l0,w.eave),P(aHi,w.l0,w.top),P(aHi,w.l1,w.top),P(aLo,w.l1,w.eave),col,{stroke,line:.55});continue}
+    if(w.hip){const hh=Math.min(S/2,(w.l1-w.l0)/2),r0=w.l0+hh,r1=w.l1-hh,m=S/2;addQuad(P(0,w.l0,w.eave),P(0,w.l1,w.eave),P(m,r1,w.top),P(m,r0,w.top),col,{stroke,line:.55});addQuad(P(S,w.l1,w.eave),P(S,w.l0,w.eave),P(m,r0,w.top),P(m,r1,w.top),col,{stroke,line:.55});
+      addQuad(P(0,w.l0,w.eave),P(m,r0,w.top),P(m,r0,w.top),P(S,w.l0,w.eave),col,{stroke,line:.55});addQuad(P(S,w.l1,w.eave),P(m,r1,w.top),P(m,r1,w.top),P(0,w.l1,w.eave),col,{stroke,line:.55});continue}
     addQuad(P(0,w.l0,w.eave),P(h,w.l0,tA),P(h,w.l1,tA),P(0,w.l1,w.eave),col,{stroke,line:.55});addQuad(P(h,w.l0,tB),P(S,w.l0,w.eave),P(S,w.l1,w.eave),P(h,w.l1,tB),col,{stroke,line:.55});
     if(Math.abs(tA-tB)>.01){const y0=Math.min(tA,tB),y1=Math.max(tA,tB);addQuad(P(h,w.l0,y0),P(h,w.l1,y0),P(h,w.l1,y1),P(h,w.l0,y1),col,{stroke,line:.55}); // uskok przy kalenicy: pionowa ścianka (od środka – płyta)
       }}return}
