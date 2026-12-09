@@ -4720,5 +4720,11 @@ window.HOUSER_I18N_EN={"Pomieszczenia bez okna":"Rooms without a window",
 "Czas":"Time",
 "Wystarczy – pokaż wyniki":"Enough – show results",
 "Kreator sprawdza tysiące układów – kolejne próby z różnym kształtem, każda dopracowana. Im dłużej, tym lepiej.":"The wizard checks thousands of layouts – successive attempts with different shapes, each refined. The longer, the better.",
-"Szukaj dłużej (lepsze wyniki, 1,5 min)":"Search longer (better results, 1.5 min)"
+"Szukaj dłużej (lepsze wyniki, 1,5 min)":"Search longer (better results, 1.5 min)",
+"Parter jest zatwierdzony – teraz schody. Kreator stawia je przy ścianie, tak żeby na górze wychodziły w holu. Możesz je też przestawić sam później w module Schody.":"The ground floor is approved – now the stairs. The wizard places them along a wall so they arrive in the upstairs hall. You can also move them yourself later in the Stairs module.",
+"✓ mieszczą się":"✓ they fit",
+"✗ nie mieszczą się – wybierz „gdzie pasuje” albo inny rodzaj":"✗ they do not fit – choose “wherever it fits” or another type",
+"↻ Inne miejsce":"↻ Another position",
+"Zasady okien":"Window rules",
+" z oknami":" with windows"
 };

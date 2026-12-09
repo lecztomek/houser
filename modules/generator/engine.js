@@ -359,7 +359,7 @@
       const lo=+c.min||0,hi=+c.max||1e9,g=t<lo?Math.max(0,1-(lo-t)/lo*4):t>hi?Math.max(0,1-(t-hi)/hi*4):1;return {g,d:fmt(t,0)+' m²'}}};
   // only: 'ground' – zasady parteru (etap parteru), 'upper' – zasady piętra i między kondygnacjami (etap piętra)
   const CNT={n:0}; // licznik sprawdzonych układów (postęp w kreatorze)
-  function evaluate(P,lay,conds,only){CNT.n++;const {W,H,grid}=lay,res=[],ST={};for(const f of P.floors)ST[f]=lay._st?.[f]||stats(grid[f],W,H);
+  function evaluate(P,lay,conds,only,skip){CNT.n++;const {W,H,grid}=lay,res=[],ST={};for(const f of P.floors)ST[f]=lay._st?.[f]||stats(grid[f],W,H);
     const roomF={};for(const r of lay.rooms)roomF[r.id]=r.f;
     const never=P.never||(P.never=new Set(P.conditions.filter(c=>c.type==='noOpening').flatMap(c=>(c.bs||[]).flatMap(b=>[c.room+'|'+b,b+'|'+c.room]))));
     const graphs={},graphOf=f=>graphs[f]||(graphs[f]=(()=>{const G={};
@@ -370,7 +370,7 @@
       if(f===UP){(G.hol_gora=G.hol_gora||new Set()).add('schody');(G.schody=G.schody||new Set()).add('hol_gora')}return G})());
     let comp=null;
     const GLOBAL_UP=['areaRange','floorsBalance'];const XC={}; // pomocnik zasad – raz na kondygnację (szybciej)
-    for(const c0 of conds||P.conditions){if(c0.enabled===false)continue;const c={...c0};if(c.floor==='auto')c.floor=roomF[c.room||c.a]||LO;const f=c.floor||c.upperFloor||LO,S=ST[f]||ST[LO];
+    for(const c0 of conds||P.conditions){if(c0.enabled===false||(skip&&skip.includes(c0.type)))continue;const c={...c0};if(c.floor==='auto')c.floor=roomF[c.room||c.a]||LO;const f=c.floor||c.upperFloor||LO,S=ST[f]||ST[LO];
       // etap parteru: zasady piętra liczą się lekko (aux) – parter ma pozwolić na dobre piętro, ale wynik etapu to sam parter
       const aux=only==='ground'&&!!(c.upperFloor||c.floor===UP||GLOBAL_UP.includes(c.type));
       if(only==='upper'&&!(c.upperFloor||c.floor===UP||GLOBAL_UP.includes(c.type)||c.type==='stairsFit'||c.type==='areaFit'))continue;
@@ -393,7 +393,7 @@
   // ---------- algorytm genetyczny (losowe ziarno = za każdym razem inne domy)
   function createRun(P,opts){opts=opts||{};const seed=opts.seed!=null?opts.seed:Math.floor(Math.random()*2**31),R=rnd(seed),N=opts.pop||60,ELITE=Math.max(2,Math.round(N*.06)),conds=opts.conditions||P.conditions;
     // fix – stałe geny kształtu dla tego przebiegu (np. odbicie, wyrównanie skrzydła L) – różne przebiegi dają różne bryły
-    const B=opts.build||(g=>build(P,g,!!opts.fast)),evalG=g0=>{const g=opts.fix?Object.assign(g0,opts.fix):g0;let lay=null;try{lay=B(g)}catch(e){lay=null}if(!lay)return {g,pen:1e9};const ev=evaluate(P,lay,conds,opts.only);return {g,lay,ev,pen:ev.pen}};
+    const B=opts.build||(g=>build(P,g,!!opts.fast)),evalG=g0=>{const g=opts.fix?Object.assign(g0,opts.fix):g0;let lay=null;try{lay=B(g)}catch(e){lay=null}if(!lay)return {g,pen:1e9};const ev=evaluate(P,lay,conds,opts.only,opts.skip);return {g,lay,ev,pen:ev.pen}};
     let pop=[];for(let i=0;i<N;i++)pop.push(evalG(opts.from&&i<N/2?mutate(opts.from,P,R,i?.35:0):randomGenome(P,R)));pop.sort((a,b)=>a.pen-b.pen);
     let gen=0;const hist=[],pick=()=>{let b=null;for(let i=0;i<3;i++){const c=pop[Math.floor(R()*pop.length)];if(!b||c.pen<b.pen)b=c}return b};
     function step(){gen++;const next=pop.slice(0,ELITE),rate=.12+.2*Math.max(0,1-gen/40);
@@ -422,13 +422,13 @@
     const better=(x,y)=>!y||(x.ev.hardN-x.ev.hardOk)<(y.ev.hardN-y.ev.hardOk)||((x.ev.hardN-x.ev.hardOk)===(y.ev.hardN-y.ev.hardOk)&&x.pen<y.pen);
     const tick=async(force)=>{const now=Date.now();if(force||now-last>300){last=now;opts.onProgress&&opts.onProgress({t:now-T0,tm,evals:CNT.n-n0,tries,best,pool:pool.length});await new Promise(r=>setTimeout(r,0))}};
     while(Date.now()-T0<tm&&!(opts.stop&&opts.stop())){const fx=fixes[tries%fixes.length];tries++;
-      const run=createRun(P,{pop:opts.pop||60,only:opts.only,build:opts.build,fast:opts.fast,from:tries===1?opts.from:null,fix:Object.keys(fx).length?fx:null});let stall=0,prev=Infinity;
+      const run=createRun(P,{pop:opts.pop||60,only:opts.only,build:opts.build,fast:opts.fast,skip:opts.skip,from:tries===1?opts.from:null,fix:Object.keys(fx).length?fx:null});let stall=0,prev=Infinity;
       while(stall<12&&Date.now()-T0<tm&&!(opts.stop&&opts.stop())){const b=run.step();if(b.pen<prev-1e-6){prev=b.pen;stall=0}else stall++;if(better(b,best))best=b;await tick()}
       if(opts.stop&&opts.stop())break;const pb=run.polish(opts.polish||1200);if(better(pb,best))best=pb;
       for(const x of [pb,...run.top(3)]){if(!x.lay)continue;const k=sig(x);if(seen.has(k))continue;seen.add(k);x.try=tries;pool.push(x)}await tick(true)}
     pool.sort((x,y)=>(x.ev.hardN-x.ev.hardOk)-(y.ev.hardN-y.ev.hardOk)||x.pen-y.pen);
     // najlepsze układy: pełny rzut (drzwi, okna, schody) i pełne sprawdzenie zasad
-    if(opts.fast){const full=opts.buildFull||(g=>build(P,g)),top=pool.slice(0,opts.fullN||10);pool.length=0;for(const x of top){let lay=null;try{lay=full(x.g)}catch(_){}if(!lay)continue;const ev=evaluate(P,lay,opts.conditions||P.conditions,opts.only);pool.push({...x,lay,ev,pen:ev.pen})}
+    if(opts.fast){const full=opts.buildFull||(g=>build(P,g)),top=pool.slice(0,opts.fullN||10);pool.length=0;for(const x of top){let lay=null;try{lay=full(x.g)}catch(_){}if(!lay)continue;const ev=evaluate(P,lay,opts.conditions||P.conditions,opts.only,opts.skip);pool.push({...x,lay,ev,pen:ev.pen})}
       pool.sort((x,y)=>(x.ev.hardN-x.ev.hardOk)-(y.ev.hardN-y.ev.hardOk)||x.pen-y.pen)}
     // najpierw najlepszy z każdej próby (różne układy), potem reszta
     const used=new Set(),first=[],rest=[];for(const x of pool){if(used.has(x.try))rest.push(x);else{used.add(x.try);first.push(x)}}
