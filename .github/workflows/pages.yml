@@ -35,7 +35,7 @@ jobs:
       - name: Przygotuj pliki strony
         run: |
           mkdir -p _site
-          cp -r index.html modules shared examples _site/
+          cp -r index.html modules shared examples propozycje _site/
           touch _site/.nojekyll
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
