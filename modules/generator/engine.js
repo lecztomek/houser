@@ -73,7 +73,8 @@
   function cross(a,b,R){const o={};for(const k of Object.keys(a)){if(k==='zone'||k==='ord'||k==='fl'||k==='pk'){o[k]={};for(const id of Object.keys(a[k]))o[k][id]=R()<.5?a[k][id]:b[k][id]}else o[k]=JSON.parse(JSON.stringify(R()<.5?a[k]:b[k]))}return o}
 
   // ---------- budowa rzutu z genomu (układ kanoniczny)
-  function build(P,g){const tp=P.templates[g.tpl%P.templates.length],one=P.one,floors=P.floors;
+  // fast – sam układ pokoi (bez drzwi, okien i schodów): do szukania; pełny rzut tylko dla najlepszych
+  function build(P,g,fast){const tp=P.templates[g.tpl%P.templates.length],one=P.one,floors=P.floors;
     const rooms=P.rooms.map(r=>({...r,f:r.f==='flex'?(g.fl[r.id]<.5?LO:UP):r.f}));
     const blocks=tp.blocks.map(b=>({...b}));if(P.cars)blocks.push({blk:'gar'});
     const leaves={};for(const f of floors)leaves[f]=blocks.map(b=>blockLeaves(b,f));
@@ -128,16 +129,16 @@
       if(hallL&&hr)paintHall(g,grid[f],W,hr,inLeaf(f,hallL.id),hallL.hall,warn)}
     for(const f of floors)fillGaps(grid[f],W,H);
     for(const f of floors)for(const [k,hr] of Object.entries(leafRect))if(k.startsWith(f+':')&&/H$/.test(k))trimHall(grid[f],W,H,hr,f===LO?'hol':'hol_gora',rooms,!one);
-    const stairs=one?null:placeStairs(P,g,grid,W,H,leafRect);
+    const stairs=one||fast?null:placeStairs(P,g,grid,W,H,leafRect);
     for(const b of blocks){b.salon=false;for(let y=b.y;y<b.y+b.h&&!b.salon;y++)for(let x=b.x;x<b.x+b.w;x++)if(grid[LO][y*W+x]==='salon'){b.salon=true;break}}
     const lay={W,H,grid,blocks,rooms,tp:tp.id,tpName:tp.name,stairs,warn,hT,g,leafRect,leaves,assign};
-    lay.openings=openingsFor(P,lay);return lay}
+    if(fast){lay.fast=true;lay.openings={}}else lay.openings=openingsFor(P,lay);return lay}
   // piętro na zatwierdzonym parterze: parter bez zmian, piętro malowane od nowa w tych samych pasach (ściany nad ścianami),
   // geny pomieszczeń piętra z g; schody i otwór w stropie – z parteru
   // low – numery bloków bez piętra (niższa, parterowa część domu); domyślnie: garaż i bloki bez korytarza
   function defaultLow(base,P){const salonB=(b)=>{for(let y=b.y;y<b.y+b.h;y++)for(let x=b.x;x<b.x+b.w;x++)if(base.grid[LO][y*base.W+x]==='salon')return true;return false};
     return (base?.blocks||[]).map((b,i)=>b.blk==='gar'||(!blockLeaves(b,UP).some(L=>L.hall)&&!(P&&P.has('pustka')&&salonB(b)))?i:-1).filter(i=>i>=0)}
-  function buildUpper(P,base,g,low){if(!base||P.one)return base;const {W,H,blocks,leafRect,rooms}=base,warn=[];low=new Set(low||defaultLow(base,P));
+  function buildUpper(P,base,g,low,fast){if(!base||P.one)return base;const {W,H,blocks,leafRect,rooms}=base,warn=[];low=new Set(low||defaultLow(base,P));
     const leaves=blocks.map((b,i)=>low.has(i)?[]:blockLeaves(b,UP)),assign={};
     for(const r of rooms){if(r.f!==UP)continue;const t=T[r.type],zones=r.zones||t.zones||[],blk=r.blk||t.blk||'any';
       let cand=leaves.flat().filter(L=>zones.includes(L.cls)&&(L.blk==='gar'?zones.includes('gar'):(L.blk==='*'||blk==='any'||L.blk===blk)));if(!cand.length)cand=leaves.flat().filter(L=>L.blk!=='gar'&&zones.includes(L.cls));if(cand.length)assign[r.id]=cand[Math.floor(g.zone[r.id]*cand.length)].id}
@@ -153,7 +154,7 @@
       if(hallL&&hr)paintHall(g,arr,W,hr,inLeaf(hallL.id),hallL.hall,warn)}
     fillGaps(arr,W,H);
     let stairs=null;if(base.stairs){const up=base.stairs._cells.upper;stairs={...base.stairs,fit:base.stairs.fitLow!==false&&up.every(([x,y])=>['hol_gora','pustka'].includes(arr[y*W+x]))};for(const [x,y] of up)arr[y*W+x]='schody'}
-    const lay={...base,low:[...low],grid,stairs,warn:[...base.warn.filter(w=>w!=='hall-short'),...warn],g:{...base.g,...g,base:undefined},gu:g,_st:undefined};lay.openings=openingsFor(P,lay);return lay}
+    const lay={...base,low:[...low],grid,stairs,warn:[...base.warn.filter(w=>w!=='hall-short'),...warn],g:{...base.g,...g,base:undefined},gu:g,_st:undefined,fast:!!fast};lay.openings=fast?{}:openingsFor(P,lay);return lay}
   // martwe końcówki korytarza: zostaje odcinek, z którego wchodzi się do pokoi (min. 2 kratki przy każdym) i wiatrołapu;
   // resztę dostają pokoje po obu stronach pasa (pogłębiają się). Przy schodach (dom z piętrem) korytarz min. 5 m.
   function trimHall(arr,W,H,hr,hid,rooms,stairs){const al=hr.w>=hr.h,Lc=al?hr.w:hr.h,dc=al?hr.h:hr.w,at=(u,v)=>{const x=al?hr.x+u:hr.x+v,y=al?hr.y+v:hr.y+u;return x<0||y<0||x>=W||y>=H?OUT:arr[y*W+x]},set=(u,v,id)=>{const x=al?hr.x+u:hr.x+v,y=al?hr.y+v:hr.y+u;arr[y*W+x]=id};
@@ -287,11 +288,22 @@
     for(let x=0;x<W;x++){let s=0;for(let y=1;y<=H;y++)if(y===H||arr[y*W+x]!==arr[s*W+x]){for(let k=s;k<y;k++)vr[k*W+x]=y-s;s=y}}
     for(let y=0;y<H;y++)for(let x=0;x<W;x++){const id=arr[y*W+x];if(!id||id===OUT)continue;const r=R[id]||(R[id]={n:0,x0:1e9,y0:1e9,x1:-1,y1:-1,minW:1e9});
       r.n++;r.x0=Math.min(r.x0,x);r.y0=Math.min(r.y0,y);r.x1=Math.max(r.x1,x);r.y1=Math.max(r.y1,y);r.minW=Math.min(r.minW,hr[y*W+x],vr[y*W+x])}
-    const E=E0||edgesOf(arr,W,H);
-    for(const [id,r] of Object.entries(R)){r.area=r.n*C2;r.bw=r.x1-r.x0+1;r.bh=r.y1-r.y0+1;r.fill=r.n/(r.bw*r.bh);r.minWm=r.minW*C;r.ext={};for(const s of ['top','right','bottom','left'])r.ext[s]=(E.outside(id,s)[0]||[]).length;r.extAny=Math.max(...Object.values(r.ext))}
+    // jeden przebieg po granicach kratek (na liczbach – szybko): najdłuższy ciągły odcinek ściany zewnętrznej (pomieszczenie + strona) i wspólnej ściany (para)
+    const ids=Object.keys(R),n=ids.length,ix={};ids.forEach((id,i)=>ix[id]=i);const code=new Int16Array(W*H);for(let i=0;i<W*H;i++){const v=arr[i];code[i]=v&&v!==OUT&&ix[v]!=null?ix[v]:-1}
+    const PM=new Int16Array(n*n),EM=new Int16Array(n*4); // strony: 0 top, 1 right, 2 bottom, 3 left
+    const pass=(len,cnt,at)=>{for(let l=0;l<=len;l++){let pk=-1,pl=0,k1=-1,l1=0,k2=-1,l2=0;for(let u=0;u<cnt;u++){const [a,b,sA,sB]=at(l,u);
+        const k=a>=0&&b>=0&&a!==b?(a<b?a*n+b:b*n+a):-1;if(k>=0&&k===pk)pl++;else pl=k>=0?1:0;pk=k;if(k>=0&&PM[k]<pl)PM[k]=pl;
+        const e1=a>=0&&b<0?a*4+sA:-1;if(e1>=0&&e1===k1)l1++;else l1=e1>=0?1:0;k1=e1;if(e1>=0&&EM[e1]<l1)EM[e1]=l1;
+        const e2=b>=0&&a<0?b*4+sB:-1;if(e2>=0&&e2===k2)l2++;else l2=e2>=0?1:0;k2=e2;if(e2>=0&&EM[e2]<l2)EM[e2]=l2}}};
+    const AB=[0,0,0,0];
+    pass(H,W,(y,x)=>{AB[0]=y>0?code[(y-1)*W+x]:-1;AB[1]=y<H?code[y*W+x]:-1;AB[2]=2;AB[3]=0;return AB});
+    pass(W,H,(x,y)=>{AB[0]=x>0?code[y*W+x-1]:-1;AB[1]=x<W?code[y*W+x]:-1;AB[2]=1;AB[3]=3;return AB});
+    const SIDE=['top','right','bottom','left'];
+    for(const [id,r] of Object.entries(R)){const i=ix[id];r.area=r.n*C2;r.bw=r.x1-r.x0+1;r.bh=r.y1-r.y0+1;r.fill=r.n/(r.bw*r.bh);r.minWm=r.minW*C;r.ext={};for(let q=0;q<4;q++)r.ext[SIDE[q]]=EM[i*4+q];r.extAny=Math.max(EM[i*4],EM[i*4+1],EM[i*4+2],EM[i*4+3])}
+    let E=E0||null;
     // wspólne ściany – liczone dopiero, gdy zasada pyta o parę (szybciej), z zapamiętaniem
-    const sharedOf=(a,b)=>{const k=a<b?a+'|'+b:b+'|'+a;if(k in shared)return shared[k];const l=Math.max((E.between(a,b)[0]||[]).length,(E.between(b,a)[0]||[]).length);return shared[k]=l*C};
-    return {rooms:R,shared,sharedOf,E}}
+    const sharedOf=(a,b)=>{const i=ix[a],j=ix[b];if(i==null||j==null||i===j)return 0;return PM[i<j?i*n+j:j*n+i]*C};
+    return {rooms:R,shared,sharedOf,get E(){return E||(E=edgesOf(arr,W,H))}}}
   function contiguous(arr,W,H,id){let s=-1,n=0;for(let i=0;i<arr.length;i++)if(arr[i]===id){n++;if(s<0)s=i}if(n<=1)return true;const seen=new Uint8Array(arr.length),q=[s];seen[s]=1;let c=1;
     while(q.length){const i=q.pop(),x=i%W,y=(i-x)/W;for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){const a=x+dx,b=y+dy;if(a<0||b<0||a>=W||b>=H)continue;const j=b*W+a;if(!seen[j]&&arr[j]===id){seen[j]=1;c++;q.push(j)}}}return c===n}
 
@@ -320,13 +332,14 @@
       return {g:Math.max(0,1-bad*.8),d:worst.slice(0,3).join(', ')}},
     compact:(X,c)=>{const v=X.compact();return {g:v<=+c.max?1:Math.max(0,1-(v-c.max)/c.max*3),d:fmt(v)}},
     floorsBalance:(X,c)=>{const k=f=>{let got=0,want=0;const s=f===UP&&X.P.A.storeys==='attic'?.9:1;for(const r of X.rooms)if(r.f===f){want+=r.area;got+=(X.RR(r)?.area||0)*s}return want?got/want:1},d=Math.abs(k(LO)-k(UP));return {g:d<=+c.tol?1:Math.max(0,1-(d-c.tol)*4),d:'parter '+Math.round(k(LO)*100)+'%, piętro '+Math.round(k(UP)*100)+'%'}},
-    stairsFit:(X)=>({g:X.lay.stairs&&(X.only==='ground'?X.lay.stairs.fitLow!==false:X.lay.stairs.fit)?1:0}),
+    stairsFit:(X)=>X.lay.fast&&!X.lay.stairs?{g:1,d:'schody – po wyborze układu'}:({g:X.lay.stairs&&(X.only==='ground'?X.lay.stairs.fitLow!==false:X.lay.stairs.fit)?1:0}),
     // pomieszczenie na rogu: ściany zewnętrzne z co najmniej dwóch stron (min. 1 m każda)
     // wejście do pomieszczenia z jednego z wymienionych (np. z holu albo wiatrołapu)
     doorFrom:(X,c)=>{const l=Math.max(0,...(c.from||[]).map(a=>X.doorLen(a,c.room,c.types||['door'])));return {g:l>=+c.meters-.01?1:0,d:fmt(l)+' m'}},
     // ---------- katalog zasad (WT, Neufert, Alexander, praktyka)
     // brak drzwi / przejścia między pomieszczeniem a którymkolwiek z listy (np. łazienka – kuchnia)
-    noOpening:(X,c)=>{const bad=(c.bs||[]).filter(b=>X.doorLen(c.room,b,['door','opening'])>0);return {g:bad.length?0:1,d:bad.map(X.name).join(', ')}},
+    noOpening:(X,c)=>{if(X.lay.fast)return {g:1}; // drzwi postawimy później – „nigdy” respektuje stawianie drzwi
+      const bad=(c.bs||[]).filter(b=>X.doorLen(c.room,b,['door','opening'])>0);return {g:bad.length?0:1,d:bad.map(X.name).join(', ')}},
     // środki pomieszczeń nie dalej niż max [m]
     nearTo:(X,c)=>{const a=X.R(c.a),b=X.R(c.b);if(!a||!b)return {g:1};const d=Math.hypot((a.x0+a.x1-b.x0-b.x1)/2*C,(a.y0+a.y1-b.y0-b.y1)/2*C);return {g:d<=+c.max?1:Math.max(0,1-(d-c.max)/c.max),d:fmt(d)+' m'}},
     // wspólna ściana z jednym z pomieszczeń listy
@@ -334,7 +347,7 @@
     // pomieszczenia z listy blisko siebie (największa odległość środków ≤ max) – krótkie instalacje
     cluster:(X,c)=>{const rs=(c.rooms||[]).map(id=>X.R(id)).filter(Boolean);let d=0;for(const a of rs)for(const b of rs)d=Math.max(d,Math.hypot((a.x0+a.x1-b.x0-b.x1)/2*C,(a.y0+a.y1-b.y0-b.y1)/2*C));return {g:d<=+c.max?1:Math.max(0,1-(d-c.max)/c.max),d:fmt(d)+' m'}},
     // przeszklenie min. 1/8 podłogi (okna i drzwi tarasowe na ścianach zewnętrznych pokoju)
-    windowRatio:(X,c)=>{const r=X.R(c.room);if(!r)return {g:1};const HV={roof:1.2,transom:.6,balcony:2.2,gable:2.6,standard:1.4};let gl=0;const arr=X.arr;
+    windowRatio:(X,c)=>{const r=X.R(c.room);if(!r)return {g:1};if(X.lay.fast){const ext=Object.values(r.ext).reduce((a,v)=>a+v,0)*C,can=ext*1.4*.7,need=r.area*(+c.ratio||.125);return {g:can>=need?1:Math.max(0,can/need),d:'ściana zewn. '+fmt(ext)+' m'}}const HV={roof:1.2,transom:.6,balcony:2.2,gable:2.6,standard:1.4};let gl=0;const arr=X.arr;
       for(const o of X.lay.openings[c.floor||LO]||[]){if(o.t!=='window'&&o.t!=='hst')continue;const [bx,by]=o.b,p=arr[o.a[1]*X.W+o.a[0]],q=bx<0||by<0||bx>=X.W||by>=X.H?OUT:arr[by*X.W+bx];if(p!==c.room&&q!==c.room)continue;gl+=C*(o.t==='hst'?2.2:HV[o.v]||1.4)}
       const need=r.area*(+c.ratio||.125);return {g:gl>=need-.01?1:Math.max(0,gl/need),d:fmt(gl)+' / '+fmt(need)+' m²'}},
     // ściana zewnętrzna od jednej z podanych stron świata (min. 1 m) / żadnej ściany zewnętrznej od podanych stron
@@ -348,20 +361,23 @@
   const CNT={n:0}; // licznik sprawdzonych układów (postęp w kreatorze)
   function evaluate(P,lay,conds,only){CNT.n++;const {W,H,grid}=lay,res=[],ST={};for(const f of P.floors)ST[f]=lay._st?.[f]||stats(grid[f],W,H);
     const roomF={};for(const r of lay.rooms)roomF[r.id]=r.f;
-    const graphs={},graphOf=f=>graphs[f]||(graphs[f]=(()=>{const G={};for(const o of lay.openings[f]||[]){if(!['door','opening'].includes(o.t))continue;const [bx,by]=o.b;if(bx<0||by<0||bx>=W||by>=H)continue;
+    const never=P.never||(P.never=new Set(P.conditions.filter(c=>c.type==='noOpening').flatMap(c=>(c.bs||[]).flatMap(b=>[c.room+'|'+b,b+'|'+c.room]))));
+    const graphs={},graphOf=f=>graphs[f]||(graphs[f]=(()=>{const G={};
+      // tryb szybki: krawędź = wspólna ściana min. 0,8 m (tu da się postawić drzwi), bez par „nigdy”
+      if(lay.fast){const S=ST[f],ids=Object.keys(S?.rooms||{});for(const a of ids)for(const b of ids)if(a<b&&!never.has(a+'|'+b)&&S.sharedOf(a,b)>=.8){(G[a]=G[a]||new Set()).add(b);(G[b]=G[b]||new Set()).add(a)}if(f===UP&&G.hol_gora){G.hol_gora.add('schody');(G.schody=G.schody||new Set()).add('hol_gora')}return G}for(const o of lay.openings[f]||[]){if(!['door','opening'].includes(o.t))continue;const [bx,by]=o.b;if(bx<0||by<0||bx>=W||by>=H)continue;
       const a=grid[f][o.a[1]*W+o.a[0]],b=grid[f][by*W+bx];if(!b||b===OUT)continue;(G[a]=G[a]||new Set()).add(b);(G[b]=G[b]||new Set()).add(a)}
       // otwór schodów łączy się z holem piętra
       if(f===UP){(G.hol_gora=G.hol_gora||new Set()).add('schody');(G.schody=G.schody||new Set()).add('hol_gora')}return G})());
     let comp=null;
-    const GLOBAL_UP=['areaRange','floorsBalance'];
+    const GLOBAL_UP=['areaRange','floorsBalance'];const XC={}; // pomocnik zasad – raz na kondygnację (szybciej)
     for(const c0 of conds||P.conditions){if(c0.enabled===false)continue;const c={...c0};if(c.floor==='auto')c.floor=roomF[c.room||c.a]||LO;const f=c.floor||c.upperFloor||LO,S=ST[f]||ST[LO];
       // etap parteru: zasady piętra liczą się lekko (aux) – parter ma pozwolić na dobre piętro, ale wynik etapu to sam parter
       const aux=only==='ground'&&!!(c.upperFloor||c.floor===UP||GLOBAL_UP.includes(c.type));
       if(only==='upper'&&!(c.upperFloor||c.floor===UP||GLOBAL_UP.includes(c.type)||c.type==='stairsFit'||c.type==='areaFit'))continue;
-      const X={P,lay,grid,W,H,S,only,arr:grid[f]||grid[LO],rooms:lay.rooms,R:id=>S.rooms[id],RR:r=>ST[r.f]?.rooms[r.id],side:e=>e==='any'?'any':P.canOf[EN[e]],shared:(a,b)=>S.sharedOf(a,b),
+      const X=XC[f]||(XC[f]=(()=>{const S=ST[f]||ST[LO];return {P,lay,grid,W,H,S,only,arr:grid[f]||grid[LO],rooms:lay.rooms,R:id=>S.rooms[id],RR:r=>ST[r.f]?.rooms[r.id],side:e=>e==='any'?'any':P.canOf[EN[e]],shared:(a,b)=>S.sharedOf(a,b),
         name:id=>lay.rooms.find(r=>r.id===id)?.name||(id==='hol'||id==='hol_gora'?'hol':id),pass:id=>id==='hol'||id==='hol_gora'||id==='schody'||!!T[lay.rooms.find(r=>r.id===id)?.type]?.pass,graph:()=>graphOf(f),served:(b,a)=>{const r=lay.rooms.find(x=>x.id===b);return !!r&&(r.door||T[r.type]?.door||[])[0]===a},
-        doorLen:(a,b,types)=>{let n=0;for(const o of lay.openings[f]||[]){if(!types.includes(o.t))continue;const [bx,by]=o.b;const p=grid[f][o.a[1]*W+o.a[0]],q=bx<0||by<0||bx>=W||by>=H?OUT:grid[f][by*W+bx];if(p===a&&q===b||p===b&&q===a)n++}return n*C},
-        compact:()=>comp!=null?comp:(comp=(()=>{let per=0,n=0;const g0=grid[LO];for(let y=0;y<H;y++)for(let x=0;x<W;x++){if(g0[y*W+x]===OUT)continue;n++;for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){const a=x+dx,b=y+dy;if(a<0||b<0||a>=W||b>=H||g0[b*W+a]===OUT)per++}}return n?(per*C)**2/(n*C2):99})())};
+        doorLen:(a,b,types)=>{if(lay.fast){if(never.has(a+'|'+b))return 0;const l=S.sharedOf(a,b);return l>=.8?l:0}let n=0;for(const o of lay.openings[f]||[]){if(!types.includes(o.t))continue;const [bx,by]=o.b;const p=grid[f][o.a[1]*W+o.a[0]],q=bx<0||by<0||bx>=W||by>=H?OUT:grid[f][by*W+bx];if(p===a&&q===b||p===b&&q===a)n++}return n*C},
+        compact:()=>comp!=null?comp:(comp=(()=>{let per=0,n=0;const g0=grid[LO];for(let y=0;y<H;y++)for(let x=0;x<W;x++){if(g0[y*W+x]===OUT)continue;n++;for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){const a=x+dx,b=y+dy;if(a<0||b<0||a>=W||b>=H||g0[b*W+a]===OUT)per++}}return n?(per*C)**2/(n*C2):99})())}})());
       const fn=CHECKS[c.type];let r={g:1,d:''};try{r=fn?fn(X,c):{g:1,d:'nieznany typ'}}catch(e){r={g:0,d:'błąd: '+e.message}}
       res.push({c:c0,floor:c.floor,ok:r.g>=.999,g:r.g,detail:r.d||'',w:(SEV_W[c.severity]||4)*(aux?.35:1),aux})}
     // pomieszczenie, którego nie udało się umieścić – zawsze duża kara
@@ -377,7 +393,7 @@
   // ---------- algorytm genetyczny (losowe ziarno = za każdym razem inne domy)
   function createRun(P,opts){opts=opts||{};const seed=opts.seed!=null?opts.seed:Math.floor(Math.random()*2**31),R=rnd(seed),N=opts.pop||60,ELITE=Math.max(2,Math.round(N*.06)),conds=opts.conditions||P.conditions;
     // fix – stałe geny kształtu dla tego przebiegu (np. odbicie, wyrównanie skrzydła L) – różne przebiegi dają różne bryły
-    const B=opts.build||(g=>build(P,g)),evalG=g0=>{const g=opts.fix?Object.assign(g0,opts.fix):g0;let lay=null;try{lay=B(g)}catch(e){lay=null}if(!lay)return {g,pen:1e9};const ev=evaluate(P,lay,conds,opts.only);return {g,lay,ev,pen:ev.pen}};
+    const B=opts.build||(g=>build(P,g,!!opts.fast)),evalG=g0=>{const g=opts.fix?Object.assign(g0,opts.fix):g0;let lay=null;try{lay=B(g)}catch(e){lay=null}if(!lay)return {g,pen:1e9};const ev=evaluate(P,lay,conds,opts.only);return {g,lay,ev,pen:ev.pen}};
     let pop=[];for(let i=0;i<N;i++)pop.push(evalG(opts.from&&i<N/2?mutate(opts.from,P,R,i?.35:0):randomGenome(P,R)));pop.sort((a,b)=>a.pen-b.pen);
     let gen=0;const hist=[],pick=()=>{let b=null;for(let i=0;i<3;i++){const c=pop[Math.floor(R()*pop.length)];if(!b||c.pen<b.pen)b=c}return b};
     function step(){gen++;const next=pop.slice(0,ELITE),rate=.12+.2*Math.max(0,1-gen/40);
@@ -406,11 +422,14 @@
     const better=(x,y)=>!y||(x.ev.hardN-x.ev.hardOk)<(y.ev.hardN-y.ev.hardOk)||((x.ev.hardN-x.ev.hardOk)===(y.ev.hardN-y.ev.hardOk)&&x.pen<y.pen);
     const tick=async(force)=>{const now=Date.now();if(force||now-last>300){last=now;opts.onProgress&&opts.onProgress({t:now-T0,tm,evals:CNT.n-n0,tries,best,pool:pool.length});await new Promise(r=>setTimeout(r,0))}};
     while(Date.now()-T0<tm&&!(opts.stop&&opts.stop())){const fx=fixes[tries%fixes.length];tries++;
-      const run=createRun(P,{pop:opts.pop||60,only:opts.only,build:opts.build,from:tries===1?opts.from:null,fix:Object.keys(fx).length?fx:null});let stall=0,prev=Infinity;
+      const run=createRun(P,{pop:opts.pop||60,only:opts.only,build:opts.build,fast:opts.fast,from:tries===1?opts.from:null,fix:Object.keys(fx).length?fx:null});let stall=0,prev=Infinity;
       while(stall<12&&Date.now()-T0<tm&&!(opts.stop&&opts.stop())){const b=run.step();if(b.pen<prev-1e-6){prev=b.pen;stall=0}else stall++;if(better(b,best))best=b;await tick()}
       if(opts.stop&&opts.stop())break;const pb=run.polish(opts.polish||1200);if(better(pb,best))best=pb;
       for(const x of [pb,...run.top(3)]){if(!x.lay)continue;const k=sig(x);if(seen.has(k))continue;seen.add(k);x.try=tries;pool.push(x)}await tick(true)}
     pool.sort((x,y)=>(x.ev.hardN-x.ev.hardOk)-(y.ev.hardN-y.ev.hardOk)||x.pen-y.pen);
+    // najlepsze układy: pełny rzut (drzwi, okna, schody) i pełne sprawdzenie zasad
+    if(opts.fast){const full=opts.buildFull||(g=>build(P,g)),top=pool.slice(0,opts.fullN||10);pool.length=0;for(const x of top){let lay=null;try{lay=full(x.g)}catch(_){}if(!lay)continue;const ev=evaluate(P,lay,opts.conditions||P.conditions,opts.only);pool.push({...x,lay,ev,pen:ev.pen})}
+      pool.sort((x,y)=>(x.ev.hardN-x.ev.hardOk)-(y.ev.hardN-y.ev.hardOk)||x.pen-y.pen)}
     // najpierw najlepszy z każdej próby (różne układy), potem reszta
     const used=new Set(),first=[],rest=[];for(const x of pool){if(used.has(x.try))rest.push(x);else{used.add(x.try);first.push(x)}}
     await tick(true);return {pool:[...first,...rest],tries,evals:CNT.n-n0,t:Date.now()-T0}}
