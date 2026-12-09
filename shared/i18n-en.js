@@ -4713,5 +4713,12 @@ window.HOUSER_I18N_EN={"Pomieszczenia bez okna":"Rooms without a window",
 "wejście z garażu do domu":"entry from the garage into the house",
 "sypialnie nie z salonu":"bedrooms not off the living room",
 "Brak par do ustawienia.":"No pairs to set.",
-"Połączenia":"Connections"
+"Połączenia":"Connections",
+"Sprawdzone układy":"Layouts checked",
+"Próby":"Attempts",
+"Najlepsza ocena":"Best score",
+"Czas":"Time",
+"Wystarczy – pokaż wyniki":"Enough – show results",
+"Kreator sprawdza tysiące układów – kolejne próby z różnym kształtem, każda dopracowana. Im dłużej, tym lepiej.":"The wizard checks thousands of layouts – successive attempts with different shapes, each refined. The longer, the better.",
+"Szukaj dłużej (lepsze wyniki, 1,5 min)":"Search longer (better results, 1.5 min)"
 };

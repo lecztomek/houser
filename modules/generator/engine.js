@@ -289,8 +289,9 @@
       r.n++;r.x0=Math.min(r.x0,x);r.y0=Math.min(r.y0,y);r.x1=Math.max(r.x1,x);r.y1=Math.max(r.y1,y);r.minW=Math.min(r.minW,hr[y*W+x],vr[y*W+x])}
     const E=E0||edgesOf(arr,W,H);
     for(const [id,r] of Object.entries(R)){r.area=r.n*C2;r.bw=r.x1-r.x0+1;r.bh=r.y1-r.y0+1;r.fill=r.n/(r.bw*r.bh);r.minWm=r.minW*C;r.ext={};for(const s of ['top','right','bottom','left'])r.ext[s]=(E.outside(id,s)[0]||[]).length;r.extAny=Math.max(...Object.values(r.ext))}
-    const ids=Object.keys(R);for(const a of ids)for(const b of ids)if(a<b){const l=(E.between(a,b)[0]||[]).length;if(l)shared[a+'|'+b]=l*C}
-    return {rooms:R,shared,E}}
+    // wspólne ściany – liczone dopiero, gdy zasada pyta o parę (szybciej), z zapamiętaniem
+    const sharedOf=(a,b)=>{const k=a<b?a+'|'+b:b+'|'+a;if(k in shared)return shared[k];const l=Math.max((E.between(a,b)[0]||[]).length,(E.between(b,a)[0]||[]).length);return shared[k]=l*C};
+    return {rooms:R,shared,sharedOf,E}}
   function contiguous(arr,W,H,id){let s=-1,n=0;for(let i=0;i<arr.length;i++)if(arr[i]===id){n++;if(s<0)s=i}if(n<=1)return true;const seen=new Uint8Array(arr.length),q=[s];seen[s]=1;let c=1;
     while(q.length){const i=q.pop(),x=i%W,y=(i-x)/W;for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){const a=x+dx,b=y+dy;if(a<0||b<0||a>=W||b>=H)continue;const j=b*W+a;if(!seen[j]&&arr[j]===id){seen[j]=1;c++;q.push(j)}}}return c===n}
 
@@ -344,7 +345,8 @@
     areaRange:(X,c)=>{let t=0;for(const f of X.P.floors){const S=X.lay._st?.[f];if(!S)continue;const k=f===UP&&X.P.A.storeys==='attic'?.9:1;for(const [id,r] of Object.entries(S.rooms))if(id!=='pustka'&&id!=='schody'&&id!=='garaz')t+=r.area*k}
       const lo=+c.min||0,hi=+c.max||1e9,g=t<lo?Math.max(0,1-(lo-t)/lo*4):t>hi?Math.max(0,1-(t-hi)/hi*4):1;return {g,d:fmt(t,0)+' m²'}}};
   // only: 'ground' – zasady parteru (etap parteru), 'upper' – zasady piętra i między kondygnacjami (etap piętra)
-  function evaluate(P,lay,conds,only){const {W,H,grid}=lay,res=[],ST={};for(const f of P.floors)ST[f]=lay._st?.[f]||stats(grid[f],W,H);
+  const CNT={n:0}; // licznik sprawdzonych układów (postęp w kreatorze)
+  function evaluate(P,lay,conds,only){CNT.n++;const {W,H,grid}=lay,res=[],ST={};for(const f of P.floors)ST[f]=lay._st?.[f]||stats(grid[f],W,H);
     const roomF={};for(const r of lay.rooms)roomF[r.id]=r.f;
     const graphs={},graphOf=f=>graphs[f]||(graphs[f]=(()=>{const G={};for(const o of lay.openings[f]||[]){if(!['door','opening'].includes(o.t))continue;const [bx,by]=o.b;if(bx<0||by<0||bx>=W||by>=H)continue;
       const a=grid[f][o.a[1]*W+o.a[0]],b=grid[f][by*W+bx];if(!b||b===OUT)continue;(G[a]=G[a]||new Set()).add(b);(G[b]=G[b]||new Set()).add(a)}
@@ -356,7 +358,7 @@
       // etap parteru: zasady piętra liczą się lekko (aux) – parter ma pozwolić na dobre piętro, ale wynik etapu to sam parter
       const aux=only==='ground'&&!!(c.upperFloor||c.floor===UP||GLOBAL_UP.includes(c.type));
       if(only==='upper'&&!(c.upperFloor||c.floor===UP||GLOBAL_UP.includes(c.type)||c.type==='stairsFit'||c.type==='areaFit'))continue;
-      const X={P,lay,grid,W,H,S,only,arr:grid[f]||grid[LO],rooms:lay.rooms,R:id=>S.rooms[id],RR:r=>ST[r.f]?.rooms[r.id],side:e=>e==='any'?'any':P.canOf[EN[e]],shared:(a,b)=>S.shared[[a,b].sort().join('|')]||0,
+      const X={P,lay,grid,W,H,S,only,arr:grid[f]||grid[LO],rooms:lay.rooms,R:id=>S.rooms[id],RR:r=>ST[r.f]?.rooms[r.id],side:e=>e==='any'?'any':P.canOf[EN[e]],shared:(a,b)=>S.sharedOf(a,b),
         name:id=>lay.rooms.find(r=>r.id===id)?.name||(id==='hol'||id==='hol_gora'?'hol':id),pass:id=>id==='hol'||id==='hol_gora'||id==='schody'||!!T[lay.rooms.find(r=>r.id===id)?.type]?.pass,graph:()=>graphOf(f),served:(b,a)=>{const r=lay.rooms.find(x=>x.id===b);return !!r&&(r.door||T[r.type]?.door||[])[0]===a},
         doorLen:(a,b,types)=>{let n=0;for(const o of lay.openings[f]||[]){if(!types.includes(o.t))continue;const [bx,by]=o.b;const p=grid[f][o.a[1]*W+o.a[0]],q=bx<0||by<0||bx>=W||by>=H?OUT:grid[f][by*W+bx];if(p===a&&q===b||p===b&&q===a)n++}return n*C},
         compact:()=>comp!=null?comp:(comp=(()=>{let per=0,n=0;const g0=grid[LO];for(let y=0;y<H;y++)for(let x=0;x<W;x++){if(g0[y*W+x]===OUT)continue;n++;for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){const a=x+dx,b=y+dy;if(a<0||b<0||a>=W||b>=H||g0[b*W+a]===OUT)per++}}return n?(per*C)**2/(n*C2):99})())};
@@ -397,6 +399,21 @@
       let better=true;while(better&&n<maxN){better=false;for(const mv of moves(cur.g)){if(n>=maxN)break;const g2=cl(cur.g);mv(g2);const c=evalG(g2);n++;if(c.lay&&c.pen<cur.pen-1e-6){cur=c;better=true;break}}}
       pop[0]=cur;pop.sort((a,b)=>a.pen-b.pen);return cur}
     return {seed,step,top,polish,get best(){return pop[0]},get gen(){return gen},hist,pop:()=>pop}}
+  // szukanie z limitem czasu: kolejne niezależne próby (inne ziarno i kształt), każda do zastoju, potem dopracowanie;
+  // wyniki do puli bez powtórek; postęp co ok. 0,3 s. opts: {timeMs, only, build, fixes, pop, polish, onProgress(info), stop()}
+  async function search(P,opts){opts=opts||{};const T0=Date.now(),tm=opts.timeMs||30000,fixes=opts.fixes||[{}],pool=[],seen=new Set(),n0=CNT.n;let tries=0,last=0,best=null;
+    const sig=x=>opts.only==='upper'?x.lay.grid.upper.join(','):x.lay.grid.ground.join(',')+'|'+(P.one?'':'');
+    const better=(x,y)=>!y||(x.ev.hardN-x.ev.hardOk)<(y.ev.hardN-y.ev.hardOk)||((x.ev.hardN-x.ev.hardOk)===(y.ev.hardN-y.ev.hardOk)&&x.pen<y.pen);
+    const tick=async(force)=>{const now=Date.now();if(force||now-last>300){last=now;opts.onProgress&&opts.onProgress({t:now-T0,tm,evals:CNT.n-n0,tries,best,pool:pool.length});await new Promise(r=>setTimeout(r,0))}};
+    while(Date.now()-T0<tm&&!(opts.stop&&opts.stop())){const fx=fixes[tries%fixes.length];tries++;
+      const run=createRun(P,{pop:opts.pop||60,only:opts.only,build:opts.build,from:tries===1?opts.from:null,fix:Object.keys(fx).length?fx:null});let stall=0,prev=Infinity;
+      while(stall<12&&Date.now()-T0<tm&&!(opts.stop&&opts.stop())){const b=run.step();if(b.pen<prev-1e-6){prev=b.pen;stall=0}else stall++;if(better(b,best))best=b;await tick()}
+      if(opts.stop&&opts.stop())break;const pb=run.polish(opts.polish||1200);if(better(pb,best))best=pb;
+      for(const x of [pb,...run.top(3)]){if(!x.lay)continue;const k=sig(x);if(seen.has(k))continue;seen.add(k);x.try=tries;pool.push(x)}await tick(true)}
+    pool.sort((x,y)=>(x.ev.hardN-x.ev.hardOk)-(y.ev.hardN-y.ev.hardOk)||x.pen-y.pen);
+    // najpierw najlepszy z każdej próby (różne układy), potem reszta
+    const used=new Set(),first=[],rest=[];for(const x of pool){if(used.has(x.try))rest.push(x);else{used.add(x.try);first.push(x)}}
+    await tick(true);return {pool:[...first,...rest],tries,evals:CNT.n-n0,t:Date.now()-T0}}
   function run(P,opts){const r=createRun(P,opts),G=opts?.gens||40;for(let i=0;i<G;i++)r.step();return r}
 
   // ---------- eksport: rzut kanoniczny -> projekt Housera
@@ -462,5 +479,5 @@
       structure:{chimney:[],partUp:'masonry12',partLo:'masonry',roof:barn||RS==='flat'?'sheet':'ceramic',snow:2,soil:'avg'},furniture:{ground:[],upper:[]},outdoorStructures:outdoor,elevationSettings:elev,stairs,...decisions,...(roof?{roof}:{}),
       generator:{answers:A,template:lay.tp,genome:lay.g,rules:(conds||P.conditions).filter(c=>!KNOWN.has(c.type))}}}
 
-  global.HouserGen={T,KNOWN,CHECKS,answers,buildUpper,defaultLow,program,conditions,build,evaluate,createRun,run,toProject,stats,randomGenome,mutate,cross};
+  global.HouserGen={T,KNOWN,CHECKS,CNT,search,answers,buildUpper,defaultLow,program,conditions,build,evaluate,createRun,run,toProject,stats,randomGenome,mutate,cross};
 })(typeof window!=='undefined'?window:globalThis);

@@ -9,6 +9,7 @@ const fin=v=>typeof v==='number'&&Number.isFinite(v);
 const clone=o=>JSON.parse(JSON.stringify(o));
 const examples=fs.readdirSync(path.join(ROOT,'examples')).filter(f=>f.endsWith('.json')&&f!=='index.json'&&!f.startsWith('definicja'));
 const snap={};
+const PENDING=[]; // sprawdzenia asynchroniczne (np. szukanie z limitem czasu) – podsumowanie czeka na nie
 
 // ---------- 1) każdy dom: liczby i granice
 for(const f of examples){const p=JSON.parse(fs.readFileSync(path.join(ROOT,'examples',f),'utf8'));console.log('• '+f);
@@ -409,6 +410,10 @@ const base=JSON.parse(fs.readFileSync(path.join(ROOT,'examples','uklad-domu-v7.j
   ok(P.conditions.some(c=>c.rule==='links'&&c.type==='noOpening'&&c.room==='kuchnia'),'pomieszczenia: „nigdy” -> zakaz drzwi (twardo)');
   const R=GN.createRun(P,{seed:1,pop:30,only:'ground'});for(let i=0;i<12;i++)R.step();const L=R.best.lay,O=L.openings.ground,g=L.grid.ground,Wd=L.W,bad=O.filter(o=>{const p=g[o.a[1]*Wd+o.a[0]],[bx,by]=o.b,q=bx<0||by<0||bx>=Wd||by>=L.H?'':g[by*Wd+bx];return ['door','opening'].includes(o.t)&&((p==='kuchnia'&&/lazienka|wc/.test(q))||(q==='kuchnia'&&/lazienka|wc/.test(p)))});
   ok(!bad.length,'pomieszczenia: generator nie stawia drzwi „nigdy” (kuchnia – łazienka)');}
+ // szukanie z limitem czasu: wiele prób, postęp, wyniki z różnych prób
+ {const P=GN.program(W.HouserWizard.spec({mode:'rooms',storeys:'1'}));let prog=0;const t0=Date.now();
+  PENDING.push(GN.search(P,{timeMs:4000,pop:30,polish:200,fixes:[{mirror:false},{mirror:true}],onProgress:()=>prog++}).then(r=>{ok(r.pool.length>=1&&r.evals>200&&prog>0&&Date.now()-t0<9000,'szukanie: '+r.tries+' prób, '+r.evals+' układów, postęp '+prog+'×');
+   ok(r.pool.length<2||r.pool[0].try!==r.pool[1].try||r.tries===1,'szukanie: dwa pierwsze wyniki z różnych prób')}).catch(e=>ok(false,'szukanie: '+e.message)));}
  const P=GN.program({storeys:'attic'}),Z=GN.run(P,{seed:3,pop:20,gens:4}),f=GN.run(P,{seed:3,pop:20,gens:4,conditions:P.conditions.map(c=>c.type==='hallShare'?{...c,enabled:false}:c)});ok(f.best.ev.res.every(r=>r.c.type!=='hallShare'),'generator: wyłączony warunek nie jest liczony');}
 
 // ---------- składnia: każdy skrypt strony (pliki .js i <script> w .html) musi się dać sparsować
@@ -427,4 +432,4 @@ else{console.log('• porównanie z tests/expected.json');const exp=JSON.parse(f
     ok(Math.abs(s.overall-e.overall)<=.05,f+': ocena ogólna '+e.overall+' → '+s.overall);
     for(const k of ['cost','Qh','bills','area'])ok(near(s[k],e[k],.005),f+': '+k+' '+e[k]+' → '+s[k]);
     for(const [m,v] of Object.entries(e.mods))ok(v==null?s.mods[m]==null:Math.abs((s.mods[m]??-99)-v)<=.05,f+': '+m+' '+v+' → '+s.mods[m])}}
-console.log('\n'+(fails?'✗ '+fails+' błędów, ':'✓ ')+passes+' sprawdzeń OK');process.exit(fails?1:0);
+Promise.all(PENDING).then(()=>{console.log('\n'+(fails?'✗ '+fails+' błędów, ':'✓ ')+passes+' sprawdzeń OK');process.exit(fails?1:0)});
