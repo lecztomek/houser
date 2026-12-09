@@ -70,6 +70,8 @@
     {id:'std',step:'decyzje',label:'Standard wykończenia',type:'choice',def:'std',options:[['eco','ekonomiczny'],['std','standard'],['high','podwyższony']]}
   ];
   const STEPS=[['bryla','Bryła i metraż'],['program','Program'],['reguly','Reguły'],['okna','Okna'],['decyzje','Decyzje']];
+  // wielkość domu: k < 1 – mały dom (ściskamy), k > 1 – duży (więcej luzu)
+  const sizeK=P=>{const t=P.rooms.filter(r=>r.type!=='garaz'&&r.type!=='pustka').reduce((s,r)=>s+r.area,0);return Math.max(.8,Math.min(1.3,t/140))};
   const one=a=>a.storeys==='1',x=(a,k)=>(a.extras||[]).includes(k),rl=(a,k)=>(a.rules||[]).includes(k),pf=(a,k)=>(a.prefs||[]).includes(k),ct=(a,k)=>(a.cat||[]).includes(k),tOf0=r=>TYPES[r.type]||{};
   // pomieszczenia z odpowiedzi; floor: 'ground' | 'upper' | 'night' (sypialnie: piętro albo parter w parterowym) | 'flex' (generator wybiera)
   const ROOMS=[
@@ -98,8 +100,8 @@
   // floor:'auto' – kondygnacja pomieszczenia (dla pomieszczeń, które generator może przenieść)
   const RULES=[
     {id:'minArea',group:'Powierzchnie',each:r=>!r.t.void,make:r=>({type:'minArea',severity:'hard',room:r.id,value:Math.round(r.area*.82*2)/2,label:r.name+': min. '+f1(r.area*.82)+' m²'})},
-    {id:'maxArea',group:'Powierzchnie',each:r=>!r.t.void,make:r=>({type:'maxArea',severity:'medium',room:r.id,value:Math.round(r.area*1.25*2)/2,label:r.name+': maks. '+f1(r.area*1.25)+' m² (bez marnowania miejsca)'})},
-    {id:'minWidth',group:'Szerokości',each:r=>!r.t.void,make:r=>{const m=r.id==='sypialnia1'?3:r.t.minW;return {type:'minRoomWidth',severity:'hard',room:r.id,meters:m,label:r.name+': szerokość min. '+f1(m)+' m'}}},
+    {id:'maxArea',group:'Powierzchnie',each:r=>!r.t.void&&!r.t.hab,make:r=>({type:'maxArea',severity:'medium',room:r.id,value:Math.round(r.area*1.25*2)/2,label:r.name+': maks. '+f1(r.area*1.25)+' m² (bez marnowania miejsca)'})},
+    {id:'minWidth',group:'Szerokości',each:r=>!r.t.void,make:(r,a,P)=>{const k=sizeK(P),m=r.id==='sypialnia1'?Math.round((k<.95?2.9:k>1.15?3.2:3)*10)/10:r.t.minW;return {type:'minRoomWidth',severity:'hard',room:r.id,meters:m,label:r.name+': szerokość min. '+f1(m)+' m'}}},
     {id:'window',group:'Światło',each:r=>r.t.hab,make:r=>({type:'edge',severity:'hard',room:r.id,edge:'any',label:r.name+': przy ścianie zewnętrznej (okno)'})},
     {id:'salonGarden',group:'Strony świata',each:r=>r.type==='salon',make:(r,a)=>[{type:'edge',severity:'hard',room:r.id,edge:D[a.garden],label:'Salon od ogrodu ('+PL[a.garden]+')'},
       {type:'edgeLengthMin',severity:'medium',room:r.id,edge:D[a.garden],meters:3.5,label:'Salon: min. 3,5 m ściany od ogrodu (przeszklenie, taras)'}]},
@@ -147,7 +149,9 @@
     {id:'whole',group:'Kształt',make:(r,a,P)=>P.floors.map(f=>({type:'contiguousAll',severity:'hard',floor:f,label:(f==='ground'?'Parter':'Piętro')+': każde pomieszczenie w jednym kawałku'}))},
     {id:'reach',group:'Komunikacja',make:(r,a,P)=>P.floors.map(f=>({type:'reachableRooms',severity:'hard',floor:f,startRoom:f==='ground'?'wiatrolap':'hol_gora',rooms:['*'],types:['door','opening'],label:(f==='ground'?'Parter: od wejścia':'Piętro: od schodów')+' da się dojść do każdego pomieszczenia (nie przez sypialnię / łazienkę)'}))},
     // sens i oszczędność miejsca – typy generatora (gen:true; nie trafiają do modułu Warunki)
-    {id:'hallShare',group:'Oszczędność miejsca',make:(r,a,P)=>P.floors.map(f=>{const m=P.one?.12:.15;return {type:'hallShare',gen:true,severity:'medium',floor:f,max:m,label:(f==='ground'?'Parter':'Piętro')+': hol'+(P.one?' i korytarze':' ze schodami')+' maks. '+Math.round(m*100)+'% powierzchni'}})},
+    {id:'hallWidth',group:'Szerokości',make:(r,a,P)=>P.floors.map(f=>({type:'minRoomWidth',severity:'hard',floor:f,room:f==='ground'?'hol':'hol_gora',meters:f==='ground'?1.2:1,label:(f==='ground'?'Hol':'Hol piętra')+': nie węższy niż '+(f==='ground'?'1,2':'1,0')+' m'}))},
+    {id:'hallShare',group:'Oszczędność miejsca',make:(r,a,P)=>P.floors.map(f=>{const m=(P.one?.12:.15)+Math.max(-.02,Math.min(.03,(sizeK(P)-1)*.1));return {type:'hallShare',gen:true,severity:'medium',floor:f,max:m,label:(f==='ground'?'Parter':'Piętro')+': hol'+(P.one?' i korytarze':' ze schodami')+' maks. '+Math.round(m*100)+'% powierzchni'}})},
+    {id:'hallMax',group:'Oszczędność miejsca',make:(r,a,P)=>P.floors.map(f=>({type:'hallShare',gen:true,severity:'hard',floor:f,max:.2,label:(f==='ground'?'Parter':'Piętro')+': hol i korytarze nie więcej niż 20% powierzchni'}))},
     {id:'areaFit',group:'Oszczędność miejsca',make:()=>({type:'areaFit',gen:true,severity:'medium',tol:.08,label:'Dom nie większy niż trzeba: metraż pomieszczeń zgodny z programem (±8%)'})},
     {id:'shapes',group:'Oszczędność miejsca',make:()=>({type:'roomShapes',gen:true,severity:'medium',fill:.92,label:'Pomieszczenia prostokątne, bez „kiszek” i zakamarków (dają się umeblować)'})},
     {id:'compact',group:'Oszczędność miejsca',make:()=>({type:'compact',gen:true,severity:'soft',max:17.5,label:'Zwarta bryła (mniej ścian zewnętrznych = taniej i cieplej)'})},

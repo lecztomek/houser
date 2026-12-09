@@ -184,7 +184,7 @@ function draw(){const a=A(),M=$('main'),L=steps();if(S.i>=L.length)S.i=L.length-
       h+='<div class="big"><div class="facts"><div>Ocena<b class="'+(e.score>=8?'good':e.score>=6?'mid':'bad')+'">'+fmt(e.score)+' / 10</b></div><div>Powierzchnia użytkowa<b>'+fmt(usable(p),0)+' m²</b></div><div>Wymiary<b>'+fmt(p.grid.width*p.grid.cellMeters)+' × '+fmt(p.grid.height*p.grid.cellMeters)+' m</b></div><div>Zasady<b>'+e.hardOk+' / '+e.hardN+'</b></div></div>'+
         FL.map(f=>'<div>'+(FL.length>1?'<div class="grp">'+(f==='ground'?'Parter':a.storeys==='attic'?'Poddasze':'Piętro')+'</div>':'')+planSVG(p,f)+'</div>').join('')+'</div>'+
         '<details class="adv"><summary>Dla zaawansowanych: jak układ spełnia zasady</summary><ul class="rep">'+e.res.filter(r=>!r.aux).map(r=>'<li class="'+(r.ok?'good':r.c.severity==='hard'?'bad':'mid')+'">'+(r.ok?'✓ ':'✗ ')+esc(r.c.label)+(r.detail?' <span style="color:var(--hs-muted)">('+esc(r.detail)+')</span>':'')+'</li>').join('')+'</ul></details>'}
-    h+='<p style="margin-top:22px"><button class="btn" id="'+(up?'againUp':'again')+'">↻ Inne układy</button> <button class="btn" id="specDl">Pobierz plik założeń</button></p>';M.innerHTML=h;bind();return}
+    h+='<p style="margin-top:22px"><button class="btn" id="'+(up?'againUp':'again')+'">↻ Inne układy</button> <button class="btn" id="'+(up?'deepUp':'deep')+'">Szukaj dłużej (lepsze wyniki, ok. 1 min)</button> <button class="btn" id="specDl">Pobierz plik założeń</button></p>';M.innerHTML=h;bind();return}
   const c=chosenProject();$('next').textContent='Zapisz i otwórz dom →';$('next').disabled=!c;
   M.innerHTML='<h1>Gotowe</h1><p class="sub">Zapisz dom – otworzy się w zwykłych modułach: obejrzysz go w 3D i dopracujesz szczegóły.</p>'+(c?'<div class="big"><div class="facts"><div>Powierzchnia użytkowa<b>'+fmt(usable(c.p),0)+' m²</b></div><div>Wymiary<b>'+fmt(c.p.grid.width*c.p.grid.cellMeters)+' × '+fmt(c.p.grid.height*c.p.grid.cellMeters)+' m</b></div><div>Styl<b>'+esc({barn:'stodoła',classic:'klasyczny',flat:'płaski dach'}[a.roofStyle]||'')+'</b></div></div>'+c.P2.floors.map(f=>planSVG(c.p,f)).join('')+'</div>':'<p>Brak układu – wróć do wyboru układu.</p>')+'<p style="margin-top:22px"><button class="btn" id="specDl">Pobierz plik założeń</button></p>';bind()}
 function usable(p){const defs=f=>Object.fromEntries((p.definitionSnapshot.floors[f]?.rooms||[]).map(r=>[r.id,r]));let n=0;
@@ -200,7 +200,7 @@ function bind(){const M=$('main');
   if($('specDl'))$('specDl').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(A(),null,1)],{type:'application/json'}));a.download='zalozenia-domu.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)};
   if($('specUp'))$('specUp').onclick=()=>{const i=document.createElement('input');i.type='file';i.accept='.json,application/json';i.onchange=async()=>{try{S.answers=WZ.read(JSON.parse(await i.files[0].text()));CF=WZ.configure(S.answers);S.i=0;S.g=null;vars=[];sel=-1;persist();draw()}catch(e){alert(e.message)}};i.click()};
   M.querySelectorAll('[data-varu]').forEach(el=>el.onclick=()=>{selUp=+el.dataset.varu;S.gu=varsUp[selUp].x.g;persist();draw();setTimeout(()=>document.querySelector('.big')?.scrollIntoView({behavior:'smooth',block:'start'}),50)});
-  if($('again'))$('again').onclick=()=>generate();if($('againUp'))$('againUp').onclick=()=>generateUp()}
+  if($('again'))$('again').onclick=()=>generate();if($('againUp'))$('againUp').onclick=()=>generateUp();if($('deep'))$('deep').onclick=()=>generate(true);if($('deepUp'))$('deepUp').onclick=()=>generateUp(true)}
 // zmiana założeń układu (etap A) unieważnia wybrany układ
 const LAYOUT_KEYS=['storeys','shape','areaMin','areaMax','persons','beds','garage','kitchen','extras','entrance','garden','rules','prefs','salonMin','masterMin','stairs','stairsPlace','stairsUnder'];
 const sigOf=()=>JSON.stringify(LAYOUT_KEYS.map(k=>k==='rules'?(A().rules||[]).filter(r=>r!=='bathOverBath'):A()[k]));let layoutSig=sigOf(),upSig=JSON.stringify([A().rules,A().prefs,S.low]);
@@ -213,20 +213,20 @@ function next(){const L=steps(),st=L[S.i];
   draw();window.scrollTo(0,0)}
 $('next').onclick=next;$('back').onclick=()=>{S.i=Math.max(0,S.i-1);persist();draw();window.scrollTo(0,0)};
 // ---------- układanie: trzy przebiegi, każdy z innym ułożeniem bryły (odbicie, wyrównanie skrzydła L, garaż)
-async function generate(){if(busy)return;busy=true;vars=[];sel=-1;draw();await new Promise(r=>setTimeout(r,40));P=G.program(A());
-  const all=[],FIX=[{mirror:false,la:true,gD:false},{mirror:true,la:false,gD:true},{mirror:false,la:false,gD:true}],GENS=40;
+async function generate(deep){if(busy)return;busy=true;vars=[];sel=-1;draw();await new Promise(r=>setTimeout(r,40));P=G.program(A());
+  const all=[],FIX=[{mirror:false,la:true,gD:false},{mirror:true,la:false,gD:true},{mirror:false,la:false,gD:true}],GENS=deep?90:50,POP=deep?90:70;
   const only=P.one?undefined:'ground';
-  for(let k=0;k<FIX.length;k++){const run=G.createRun(P,{pop:60,fix:FIX[k],only});for(let i=0;i<GENS;i++){run.step();if(i%8===7){const el=$('live');if(el&&run.best?.lay){const p=G.toProject(P,run.best.lay,'',P.conditions);el.innerHTML=planSVG(p,'ground',{mini:true,px:7})}
+  for(let k=0;k<FIX.length;k++){const run=G.createRun(P,{pop:POP,fix:FIX[k],only});for(let i=0;i<GENS;i++){run.step();if(i%8===7){const el=$('live');if(el&&run.best?.lay){const p=G.toProject(P,run.best.lay,'',P.conditions);el.innerHTML=planSVG(p,'ground',{mini:true,px:7})}
       const t=$('gt');if(t)t.textContent='Wariant '+(k+1)+' z '+FIX.length+' · najlepsza ocena '+fmt(run.best.ev.score)+' / 10';await new Promise(r=>setTimeout(r,0))}}
-    all.push(run.best)}
+    const t=$('gt');if(t)t.textContent='Wariant '+(k+1)+' z '+FIX.length+' · dopracowuję układ…';await new Promise(r=>setTimeout(r,0));run.polish(deep?3000:1200);all.push(run.best)}
   all.sort((x,y)=>(y.ev.hardOk-y.ev.hardN)-(x.ev.hardOk-x.ev.hardN)||x.pen-y.pen);
   vars=all.filter(x=>x.lay).slice(0,3).map(x=>({x,p:G.toProject(P,x.lay,'Dom z kreatora',P.conditions)}));sel=vars.length?0:-1;S.g=vars[0]?.x.g||null;persist();busy=false;draw()}
 // etap piętra: parter z zatwierdzonego genomu bez zmian, trzy przebiegi samego piętra (start od piętra „przymierzonego” przy parterze)
-async function generateUp(){if(busy||!S.g)return;busy=true;varsUp=[];selUp=-1;draw();await new Promise(r=>setTimeout(r,40));P=G.program(A());
+async function generateUp(deep){if(busy||!S.g)return;busy=true;varsUp=[];selUp=-1;draw();await new Promise(r=>setTimeout(r,40));P=G.program(A());
   let base=null;try{base=G.build(P,S.g)}catch(_){}if(!base){busy=false;draw();return}
   if(!S.low)S.low=G.defaultLow(base,P);const low=S.low.slice();
-  const all=[];for(let k=0;k<3;k++){const run=G.createRun(P,{pop:60,only:'upper',from:k===0?S.g:null,build:g=>G.buildUpper(P,base,g,low)});run._k=k;for(let i=0;i<40;i++){run.step();if(i%8===7){const el=$('live');if(el&&run.best?.lay){const p=G.toProject(P,run.best.lay,'',P.conditions);el.innerHTML=planSVG(p,'upper',{mini:true,px:7})}
-      const t=$('gt');if(t)t.textContent='Wariant '+(k+1)+' z 3 · najlepsza ocena '+fmt(run.best.ev.score)+' / 10';await new Promise(r=>setTimeout(r,0))}}all.push(...run.top(4))}
+  const all=[];for(let k=0;k<3;k++){const run=G.createRun(P,{pop:deep?90:70,only:'upper',from:k===0?S.g:null,build:g=>G.buildUpper(P,base,g,low)});run._k=k;for(let i=0;i<(deep?90:50);i++){run.step();if(i%8===7){const el=$('live');if(el&&run.best?.lay){const p=G.toProject(P,run.best.lay,'',P.conditions);el.innerHTML=planSVG(p,'upper',{mini:true,px:7})}
+      const t=$('gt');if(t)t.textContent='Wariant '+(k+1)+' z 3 · najlepsza ocena '+fmt(run.best.ev.score)+' / 10';await new Promise(r=>setTimeout(r,0))}}run.polish(deep?2500:1000);all.push(...run.top(4))}
   // trzy różne piętra: bez powtórek tego samego rzutu
   all.sort((x,y)=>(y.ev.hardOk-y.ev.hardN)-(x.ev.hardOk-x.ev.hardN)||x.pen-y.pen);const seen=new Set(),uniq=all.filter(x=>{if(!x.lay)return false;const k=x.lay.grid.upper.join(',');if(seen.has(k))return false;seen.add(k);return true});
   varsUp=uniq.slice(0,3).map(x=>({x,p:G.toProject(P,x.lay,'Dom z kreatora',P.conditions)}));selUp=varsUp.length?0:-1;S.gu=varsUp[0]?.x.g||null;persist();busy=false;draw()}

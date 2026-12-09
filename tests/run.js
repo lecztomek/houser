@@ -398,6 +398,10 @@ const base=JSON.parse(fs.readFileSync(path.join(ROOT,'examples','uklad-domu-v7.j
   ok(cat.length>=15&&cat.every(c=>GN.CHECKS[c.type])&&cat.some(c=>c.type==='windowRatio'&&c.severity==='hard')&&cat.some(c=>c.type==='noOpening'),'katalog zasad: '+cat.length+' zasad z katalogu, każda ma sprawdzenie');
   const Q=GN.program(W.HouserWizard.spec({storeys:'1',cat:[]}));ok(!Q.conditions.some(c=>/^c:/.test(c.rule)),'katalog zasad: wyłączony katalog nie dodaje zasad');
   const R=GN.run(P,{seed:1,pop:40,gens:25}),b=R.best;ok(b.ev.res.filter(r=>r.c.type==='windowRatio').every(r=>r.ok),'katalog zasad: generator daje okna min. 1/8 podłogi');}
+ // dopracowanie i cel „metraż na pokoje”: dopracowanie nigdy nie pogarsza, hol przycięty (twardy limit 20%)
+ {const P=GN.program(W.HouserWizard.spec({storeys:'1',shape:'L',garage:'1'})),R=GN.createRun(P,{seed:1,pop:40});for(let i=0;i<25;i++)R.step();const p0=R.best.pen,b=R.polish(500);
+  ok(b.pen<=p0+1e-9&&fin(b.ev.habShare)&&b.ev.habShare>.4,'dopracowanie: wynik nie gorszy ('+p0.toFixed(1)+' → '+b.pen.toFixed(1)+'), pokoje '+Math.round(b.ev.habShare*100)+'% domu');
+  ok(P.conditions.some(c=>c.type==='hallShare'&&c.severity==='hard'&&c.max===.2),'dopracowanie: twardy limit holu 20%');}
  const P=GN.program({storeys:'attic'}),Z=GN.run(P,{seed:3,pop:20,gens:4}),f=GN.run(P,{seed:3,pop:20,gens:4,conditions:P.conditions.map(c=>c.type==='hallShare'?{...c,enabled:false}:c)});ok(f.best.ev.res.every(r=>r.c.type!=='hallShare'),'generator: wyłączony warunek nie jest liczony');}
 
 // ---------- składnia: każdy skrypt strony (pliki .js i <script> w .html) musi się dać sparsować

@@ -4686,5 +4686,11 @@ window.HOUSER_I18N_EN={"Pomieszczenia bez okna":"Rooms without a window",
 "salon na rogu – już obowiązkowo":"living room on a corner – already mandatory",
 "Katalog: WT":"Catalogue: WT",
 "Katalog: Alexander":"Catalogue: Alexander",
-"Katalog: praktyka":"Catalogue: practice"
+"Katalog: praktyka":"Catalogue: practice",
+"dopracowuję układ…":"refining the layout…",
+"Parter: hol i korytarze nie więcej niż 20% powierzchni":"Ground floor: hall and corridors no more than 20% of the area",
+"Piętro: hol i korytarze nie więcej niż 20% powierzchni":"Upper floor: hall and corridors no more than 20% of the area",
+"Szukaj dłużej (lepsze wyniki, ok. 1 min)":"Search longer (better results, about 1 min)",
+"Hol: nie węższy niż 1,2 m":"Hall: not narrower than 1.2 m",
+"Hol piętra: nie węższy niż 1,0 m":"Upstairs hall: not narrower than 1.0 m"
 };
