@@ -349,7 +349,7 @@ const EDGE_MODES=['edge','eraseOpening','wall','eraseWall'];
 const wallsOf=f=>{const W_=extraProjectFields.walls=extraProjectFields.walls||{};return W_[f]=W_[f]||{}};
 const wallProject=()=>({walls:extraProjectFields.walls||{}});
 function setMode(m,tool=null){mode=m;edgeTool=tool;if(m==='wall'&&tool)wallTool=tool;if(m==='room'&&!brush)brush=rooms(floor)[0]?.id||null;renderAll();}
-function renderFloorTabs(){floorTabs.innerHTML='';for(const f of floors()){const b=document.createElement('button');b.className='floorTab'+(f===floor?' active':'');b.textContent=floorDef(f).name;b.addEventListener('click',()=>{floor=f;if(!rooms(floor).some(r=>r.id===brush))brush=rooms(floor)[0].id;renderAll();});floorTabs.appendChild(b);}}
+function renderFloorTabs(){floorTabs.innerHTML='';for(const f of floors()){const b=document.createElement('button');b.className='floorTab'+(f===floor?' active':'');b.textContent=floorDef(f).name;b.addEventListener('click',()=>{floor=f;if(!rooms(floor).some(r=>r.id===brush))brush=rooms(floor)[0]?.id??brush;renderAll();});floorTabs.appendChild(b);}}
 function renderModeBar(){modeBar.innerHTML='<span class="modeLabel">TRYB:</span>';
   const add=(label,m,tool=null)=>{const b=document.createElement('button');b.className='toolBtn'+(mode===m&&(tool===null||edgeTool===tool)?' active':'');b.textContent=label;b.addEventListener('click',()=>setMode(m,tool));modeBar.appendChild(b);};
   add('Pomieszczenia','room');add('Gumka pól','eraseRoom');add('Komin (pion)','chimney');add('Gumka komina','eraseChimney');

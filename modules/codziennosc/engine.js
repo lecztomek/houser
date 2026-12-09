@@ -410,7 +410,7 @@ function evaluate(project,settings){
       let score=lin(tot,15,50);
       s.why.push('Cała poranna trasa: {n} m.'.replace('{n}',fmt(tot)));
       if(fl>1){score-=fl>2?2:1;s.why.push('Rano kilka razy po schodach.');s.hints.push('Łazienka na kondygnacji sypialni oszczędzi chodzenia rano po schodach.')}
-      const x=[...r1_.crossed,...r2.crossed].filter(r=>cat(r)==='private');
+      const x=[...r1_.crossed,...r2.crossed].filter(r=>cat(r)==='private'&&r!==b); // własna sypialnia (powrót z łazienki przy sypialni) to nie cudzy pokój
       if(x.length){score-=1.5;s.why.push('Poranna trasa prowadzi przez cudzy pokój.')}
       if(!r3)s.why.push('Nie znaleziono wyjścia z domu.');
       if(tot>30)s.hints.push('Sypialnie, łazienka i kuchnia daleko od siebie – skróć hol albo przybliż kuchnię do schodów.');
