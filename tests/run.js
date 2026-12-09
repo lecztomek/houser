@@ -311,7 +311,12 @@ const base=JSON.parse(fs.readFileSync(path.join(ROOT,'examples','uklad-domu-v7.j
    roof:{parts:[{id:'a',cells:cellsOf(0,0,10,8),type:'gable',ridge:'east-west',level:'top',pitch:40,eaves:false},{id:'b',cells:cellsOf(10,0,16,8),type:t,low:'east',ridge:'north-south',level:'top',pitch:20,eaves:t!=='flat'}]}};
   const w=M.roofWings(p),q=W.HouserQuantities.compute(p),R=W.HouserPV.compute(p),C=W.HouserCost.compute(p),yW=M.roofYAt(w,10.2,4),yE=M.roofYAt(w,15.8,4);
   ok(w.length===2&&w[0].eo===0&&fin(q.roofA)&&q.roofA>0&&fin(C.total)&&R.slopes.every(s=>fin(s.prod))&&(t==='flat'?q.flatA>=47&&Math.abs(yW-yE)<1e-9:t==='mono'?yW>yE+1.5:Math.abs(yW-yE)<1e-9&&M.roofYAt(w,13,4)>yW+.5),
-   'dach malowany: część '+t+' ('+[q.roofA.toFixed(1),q.flatA.toFixed(1),yW.toFixed(2),yE.toFixed(2)].join(' / ')+')')}}
+   'dach malowany: część '+t+' ('+[q.roofA.toFixed(1),q.flatA.toFixed(1),yW.toFixed(2),yE.toFixed(2)].join(' / ')+')');
+  const RF=W.HouserRoof.evaluate(p);ok(RF.ok&&RF.parts.length===(t==='flat'?1:2)&&(t!=='flat'||RF.flatParts.length===1)&&RF.parts.every(x=>x.system!=='ridge'||x.geom.kind!=='mono')&&fin(RF.cost.total)&&fin(RF.score)&&RF.members.some(m=>t==='hip'?/narożne/.test(m.name):t==='flat'?/płaski/.test(m.name):/:/.test(m.name)),
+   'konstrukcja dachu: więźba osobno dla każdej części ('+t+': '+RF.parts.map(x=>x.system+' '+x.geom.kind).join(', ')+')')}
+ {const z=JSON.parse(fs.readFileSync(path.join(ROOT,'examples','zefir-2.json'),'utf8')),g=z.grid,c=g.cellMeters,cl=(x0,x1)=>{const o=[];for(let y=0;y<g.height;y++)for(let x=Math.round(x0/c);x<Math.round(x1/c);x++)o.push([x,y]);return o};
+  z.elevationSettings={...z.elevationSettings,roofShape:'manual'};z.roof={parts:[{id:'a',cells:cl(0,7),type:'gable',ridge:'east-west',level:'top',pitch:42},{id:'b',cells:cl(7,11),type:'mono',low:'east',level:'top',pitch:25}]};
+  const R2=W.HouserRoof.evaluate(z);ok(R2.ok&&R2.parts.length===2&&R2.parts[1].geom.A0===7&&R2.parts[1].posts.every(p=>fin(p.P))&&R2.cost.total>0,'konstrukcja dachu: poddasze z dwiema częściami – słupy części bocznej na jej miejscu ('+R2.parts.map(x=>x.system).join(', ')+')')}}
 
 // teren ze spadkiem (Działka) i fundamenty z piwnicą
 {const ld=f=>JSON.parse(fs.readFileSync(path.join(ROOT,'examples',f),'utf8')),SI=W.HouserSite,FD=W.HouserFoundation;

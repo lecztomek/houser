@@ -20,15 +20,15 @@
   const pl=(n,a,b,c_)=>n===1?a:(n%10>=2&&n%10<=4&&(n%100<12||n%100>14))?b:c_;
   function settings(p){return {...DEF,...(p.roofSettings||{})}}
 
-  function evaluate(project){
-    const set=settings(project),q=HouserQuantities.compute(project),G=q.G,c=q.c,W=q.W,H=q.H,lo=q.lo,up=q.up;
-    if(!(q.roofA>0)||!G.roofPitch)return {ok:false,set,why:'Dom nie ma dachu dwuspadowego – nie ma czego liczyć.'};
-    const K=global.HouserStructure?HouserStructure.evaluate(project):null;
+  // jedna część dachu (P): S – rozpiętość, across – połacie w poprzek osi X, A0 – położenie części w poprzek dachu [m],
+  // L0..L1 – zasięg wzdłuż kalenicy, pitch, eo / go – okapy, kind 'gable'|'stepped'|'mono'|'hip', r – położenie kalenicy (uskok), main – część główna
+  function core(project,set,q,G,K,P){
+    const c=q.c,W=q.W,H=q.H,lo=q.lo,up=q.up;
     const st=project.structure||{},RG=(global.HouserStructure?.ROOF_G||{})[st.roof||'ceramic']||{g:.95},SN=(global.HouserStructure?.SNOW||{})[st.snow||2]||.9;
-    const across=HouserModel.slopesAcrossX(G.ridge==='north-south'?'north-south':'east-west',project.orientation?.top),rr=HouserModel.roofRange(project);
-    const S=q.span,half=S/2,al=G.roofPitch*Math.PI/180,tan=Math.tan(al),cos=Math.cos(al),rise=half*tan,attic=!!q.attic,hasUp=q.net?.[up]>0;
-    const knee=attic?(G.kneeWall||0):0,eo=G.eaveOverhang||0,go=G.gableOverhang||0,L0=rr.l0,L1=rr.l1,Lr=L1-L0;
-    const mu=G.roofPitch<=30?.8:G.roofPitch>=60?0:.8*(60-G.roofPitch)/30,snow=mu*SN,gk=(RG.g+.3+(attic?.35:0))/cos,qd=1.35*gk+1.5*snow; // na m² rzutu
+    const across=P.across,A0=P.A0||0,mono=P.kind==='mono',hip=P.kind==='hip';
+    const S=P.S,half=mono?S:Math.max(P.r??S/2,S-(P.r??S/2)),al=P.pitch*Math.PI/180,tan=Math.tan(al),cos=Math.cos(al),rise=half*tan,attic=!!q.attic,hasUp=q.net?.[up]>0;
+    const knee=attic?(G.kneeWall||0):0,eo=P.eo,go=P.go,L0=P.L0,L1=P.L1,Lr=L1-L0;
+    const mu=P.pitch<=30?.8:P.pitch>=60?0:.8*(60-P.pitch)/30,snow=mu*SN,gk=(RG.g+.3+(attic?.35:0))/cos,qd=1.35*gk+1.5*snow; // na m² rzutu
     const loads={roof:RG.name||'',gk,snow,qd};
     const issues=[],good=[],costs=[];const add=(p,text,tip,type)=>issues.push({p:Math.round(p*100)/100,text,tip:tip||'',type:type||'roof'}),addC=(name,v,note)=>{if(v>0)costs.push({name,v:Math.round(v),note:note||''})};
     // ---------- stan piętra: pustki (antresola / pustka nad salonem) i otwory schodów
@@ -37,7 +37,7 @@
     const occ=(f,x,y)=>{if(x<0||y<0||x>=W||y>=H)return false;const v=(f===lo?sl:su)[y*W+x];return !!v&&(f===lo?RL:RU)[v]?.kind!=='exteriorVoid'};
     const idU=(x,y)=>su[y*W+x],isVoid=(x,y)=>occ(up,x,y)&&idU(x,y)==='pustka',isHole=(x,y)=>occ(up,x,y)&&(idU(x,y)==='pustka'||idU(x,y)==='schody');
     // punkt w metrach (a – w poprzek dachu od lewej ściany, l – wzdłuż kalenicy) -> kratka
-    const cellAt=(a,l)=>{const ax=Math.min(W-1,Math.max(0,Math.floor((across?a:l)/c))),ay=Math.min(H-1,Math.max(0,Math.floor((across?l:a)/c)));return [ax,ay]};
+    const cellAt=(a,l)=>{const ax=Math.min(W-1,Math.max(0,Math.floor((across?A0+a:l)/c))),ay=Math.min(H-1,Math.max(0,Math.floor((across?l:A0+a)/c)));return [ax,ay]};
     // ---------- warianty układu
     const L=(half+eo)/cos; // krokiew od kalenicy do okapu
     const xp=Math.min(half-.6,Math.max(1.2,Math.round(half*.45/c)*c)),zc=knee+xp*tan; // płatwie / jętki: w poziomie od ściany i wysokość nad podłogą poddasza
@@ -47,21 +47,22 @@
     feas('rafter',L<=LIM.rafter,L<=LIM.rafter?'krokiew '+fmt(L)+' m – bez podpór':'krokiew '+fmt(L)+' m – za długa bez podparcia (do ok. '+fmt(LIM.rafter)+' m)');
     feas('collar',segP<=LIM.rafter&&ridgeH-zc>=.6&&zc>=(attic?LIM.collarHead-.1:0)&&S<=11,attic&&zc<LIM.collarHead-.1?'jętki na wysokości ok. '+fmt(zc,2)+' m – za nisko nad podłogą poddasza':ridgeH-zc<.6?'za mało miejsca nad jętkami':S>11?'dom za szeroki na jętki':'jętki na wysokości ok. '+fmt(zc,2)+' m, krokiew do '+fmt(segP)+' m');
     feas('purlin',segP<=LIM.rafterMax,'płatwie ok. '+fmt(xp)+' m od ścian, słupy co ok. '+fmt(LIM.postSpan)+' m'+(attic?' – stoją na poddaszu':''));
-    feas('ridge',half/cos<=LIM.rafterMax+.6,'belka w kalenicy, krokwie '+fmt(half/cos)+' m – otwarta przestrzeń pod dachem');
+    feas('ridge',!mono&&half/cos<=LIM.rafterMax+.6,mono?'dach jednospadowy – krokwie oparte na dwóch ścianach, bez kalenicy':'belka w kalenicy, krokwie '+fmt(half/cos)+' m – otwarta przestrzeń pod dachem');
     feas('truss',!attic||!hasUp,attic&&hasUp?'zajmują poddasze – nie da się go użytkować':'rozpiętość '+fmt(S)+' m – bez słupów');
     const hasVoid=su.some((v,i)=>v==='pustka'&&occ(up,i%W,i/W|0));
     let auto=!attic||!hasUp?'truss':systems.rafter.ok?'rafter':systems.collar.ok?'collar':hasVoid&&systems.ridge.ok?'ridge':'purlin';
     const sys=set.system!=='auto'&&SYSTEMS[set.system]?set.system:auto;
     if(set.system!=='auto'&&!systems[sys].ok)add(1.5,'Wybrany układ „'+SYSTEMS[sys].name+'” nie pasuje do tego dachu: '+systems[sys].why+'.','Wybierz „automatycznie” albo układ oznaczony jako pasujący.','system');
     // ---------- linie nośne wzdłuż dachu (płatwie / belka kalenicowa) i słupy
-    const lines=[];if(sys==='purlin'){lines.push({id:'L',a:xp,z:zc,name:'płatew lewa'},{id:'R',a:S-xp,z:zc,name:'płatew prawa'})}else if(sys==='ridge')lines.push({id:'C',a:half,z:ridgeH-.15,name:'belka kalenicowa'});
+    const lines=[];if(sys==='purlin'&&mono)lines.push({id:'C',a:S/2,z:knee+tan*S/2,name:'płatew'}); /* jednospadowy: jedna płatew w połowie */
+    else if(sys==='purlin'){lines.push({id:'L',a:xp,z:zc,name:'płatew lewa'},{id:'R',a:S-xp,z:zc,name:'płatew prawa'})}else if(sys==='ridge')lines.push({id:'C',a:half,z:ridgeH-.15,name:'belka kalenicowa'});
     const span=set.postSpan==='auto'?(sys==='ridge'?LIM.ridgeSpan-1:LIM.postSpan):Math.max(1.5,+set.postSpan||LIM.postSpan);
     let at=Array.isArray(set.posts)?set.posts.map(Number).filter(v=>v>L0+.3&&v<L1-.3).sort((a,b)=>a-b):null;
     if(!at){const n=Math.max(0,Math.ceil(Lr/span)-1);at=Array.from({length:n},(_,i)=>L0+Lr*(i+1)/(n+1))}
     const supports=[L0,...at,L1],maxSeg=Math.max(...supports.slice(1).map((v,i)=>v-supports[i]));
     const hLo=q.hWall?.[lo]||G.groundHeight||2.8,slab=.25,posts=[];
     // co jest pod słupem na parterze: ściana nośna / podciąg / słup z Konstrukcji w pobliżu (do ok. 0,3 m)
-    const groundSupport=(a,l)=>{if(!K)return null;const X=across?a:l,Y=across?l:a,gx=Math.round(X/c),gy=Math.round(Y/c),near=v=>Math.abs(v*c-X)<.3,nearY=v=>Math.abs(v*c-Y)<.3;
+    const groundSupport=(a,l)=>{if(!K)return null;const X=across?A0+a:l,Y=across?l:A0+a,gx=Math.round(X/c),gy=Math.round(Y/c),near=v=>Math.abs(v*c-X)<.3,nearY=v=>Math.abs(v*c-Y)<.3;
       for(const cc of K.columns||[])if(Math.abs(cc.x*c-X)<.35&&Math.abs(cc.y*c-Y)<.35)return 'słup';
       const cx=Math.min(W-1,Math.max(0,Math.floor(X/c))),cy=Math.min(H-1,Math.max(0,Math.floor(Y/c)));
       if(near(gx)&&(K.supV(gx,cy)))return K.bearV(gx,cy)?'ściana':'podciąg';if(nearY(gy)&&K.supH(cx,gy))return K.bearH(cx,gy)?'ściana':'podciąg';return null};
@@ -86,7 +87,8 @@
     // ---------- przekroje
     const a=Math.max(.6,Math.min(1.2,+set.spacing||.9)),members=[];
     const rafSpan=sys==='rafter'||sys==='truss'?L:sys==='ridge'?half/cos+eo/cos:segP,raf=section(rafSpan,qd*cos*a,8,16.6,20);
-    if(sys!=='truss')members.push({name:'Krokwie (co '+fmt(a,2)+' m)',sec:'8 × '+raf.h+' cm',len:L,n:Math.ceil((Lr+2*go)/a+1)*2,note:'odcinek bez podparcia ok. '+fmt(rafSpan)+' m'});
+    if(sys!=='truss')members.push({name:'Krokwie (co '+fmt(a,2)+' m)',sec:'8 × '+raf.h+' cm',len:L,n:Math.ceil((Lr+2*go)/a+1)*(mono?1:2),note:'odcinek bez podparcia ok. '+fmt(rafSpan)+' m'});
+    if(hip)members.push({name:'Krokwie narożne (kopertowy)',sec:'10 × '+Math.min(32,raf.h+4)+' cm',len:Math.hypot(half,half)/cos,n:4,note:'od narożników do kalenicy'});
     else members.push({name:'Wiązary (co ok. 0,9 m)',sec:'kratownica',len:S+2*eo,n:Math.ceil((Lr+2*go)/.9+1),note:'rozpiętość '+fmt(S)+' m'});
     if(sys==='collar')members.push({name:'Jętki',sec:'2 × 4 × 16 cm',len:S-2*xp,n:Math.ceil((Lr+2*go)/a+1),note:'na wysokości ok. '+fmt(zc,2)+' m'+(hasVoid?' – nad pustką widoczne pod dachem':'')});
     let beam=null;if(lines.length){const trib=sys==='ridge'?half:half*.55,glu=sys==='ridge'||maxSeg>4.2;beam=section(maxSeg,qd*trib,glu?16:14,glu?18.5:16.6,sys==='ridge'?17:20);
@@ -100,7 +102,7 @@
     if(sys==='collar'&&hasVoid)add(.2,'Jętki przechodzą nad pustką – widać je pod dachem (belki na wysokości ok. '+fmt(zc,2)+' m).','Jeśli chcesz otwartą przestrzeń aż do kalenicy, wybierz belkę kalenicową.','void');
     // ---------- ściany przy pustce: na wysokości piętra nie ma stropu, który by je usztywniał
     const voidWalls=[],voidEdges=[];
-    if(hasUp&&hasVoid){const wl={eave:0,gable:0},hEave=hLo+slab+knee,hGable=hEave+rise;
+    if(P.main&&hasUp&&hasVoid){const wl={eave:0,gable:0},hEave=hLo+slab+knee,hGable=hEave+rise;
       for(let y=0;y<=H;y++)for(let x=0;x<W;x++){const A=occ(up,x,y-1),B=occ(up,x,y);if(A===B)continue;const [vx,vy]=A?[x,y-1]:[x,y];if(!isVoid(vx,vy)||!occ(lo,vx,vy))continue;wl[across?'gable':'eave']+=c}
       for(let x=0;x<=W;x++)for(let y=0;y<H;y++){const A=occ(up,x-1,y),B=occ(up,x,y);if(A===B)continue;const [vx,vy]=A?[x-1,y]:[x,y];if(!isVoid(vx,vy)||!occ(lo,vx,vy))continue;wl[across?'eave':'gable']+=c}
       if(wl.eave>0){voidWalls.push({kind:'eave',name:'ściana podłużna (pod okapem)',len:wl.eave,h:hEave});if(hEave>LIM.wallFree){add(Math.min(1.2,.4+wl.eave*.05),'Ściana zewnętrzna przy pustce ma ok. '+fmt(hEave)+' m wysokości bez stropu (na długości ok. '+fmt(wl.eave)+' m) – strop jej nie usztywnia.','Wieniec na poziomie stropu biegnie dalej jako belka (rygiel) przy pustce albo słupki żelbetowe co 3–4 m.','voidwall');addC('Rygiel / słupki żelbetowe w ścianie przy pustce',wl.eave*PRICE.wallRibM,fmt(wl.eave)+' m')}}
@@ -111,9 +113,28 @@
       for(let y=1;y<H;y++)for(let x=0;x<W;x++)edge(x,y-1,x,y,'h:'+x+':'+y,'h',x,y);for(let x=1;x<W;x++)for(let y=0;y<H;y++)edge(x-1,y,x,y,'v:'+x+':'+y,'v',x,y);
       voidEdges.push({sup,uns});if(uns>=1)add(Math.min(1.2,.3+uns*.08),'Brzeg pustki (krawędź stropu antresoli) na długości ok. '+fmt(uns)+' m nie ma pod sobą ściany ani podciągu.','Krawędź oprzyj na belce krawędziowej / podciągu (moduł Konstrukcja) albo przesuń ją nad ścianę parteru.','voidedge');
       else if(sup>0)good.push('Brzegi pustki leżą nad ścianami / podciągami parteru.')}
-    else if(hasUp&&!hasVoid)good.push('Bez pustki – strop usztywnia ściany na wysokości piętra.');
+    else if(P.main&&hasUp&&!hasVoid)good.push('Bez pustki – strop usztywnia ściany na wysokości piętra.');
     // ---------- wynik
     const pen=issues.reduce((s,i)=>s+i.p,0),score=Math.round(Math.max(0,10-pen)*10)/10,total=costs.reduce((s,i)=>s+i.v,0);
-    return {ok:true,set,system:sys,auto,systems,geom:{S,half,pitch:G.roofPitch,rise,knee,eo,go,L0,L1,Lr,across,xp,zc,ridgeH,L,attic,hasUp,hasVoid,hLo,W,H,c},loads,members,lines,posts,postsAt:at,maxSeg,voidWalls,voidEdges,issues,good,score,cost:{items:costs,total}}}
+    return {ok:true,set,system:sys,auto,systems,geom:{S,A0,kind:P.kind||'gable',half,pitch:P.pitch,rise,knee,eo,go,L0,L1,Lr,across,xp,zc,ridgeH,L,attic,hasUp,hasVoid,hLo,W,H,c},loads,members,lines,posts,postsAt:at,maxSeg,voidWalls,voidEdges,issues,good,score,cost:{items:costs,total}}}
+  function evaluate(project){
+    const set=settings(project),q=HouserQuantities.compute(project),G=q.G;
+    if(!(q.roofA>0)||!G.roofPitch)return {ok:false,set,why:'Dom nie ma dachu dwuspadowego – nie ma czego liczyć.'};
+    const K=global.HouserStructure?HouserStructure.evaluate(project):null,ws=HouserModel.roofWings?HouserModel.roofWings(project):[];
+    if(!ws.length||ws[0].legacy){const rr=HouserModel.roofRange(project);
+      return core(project,set,q,G,K,{S:q.span,across:HouserModel.slopesAcrossX(G.ridge==='north-south'?'north-south':'east-west',project.orientation?.top),A0:0,L0:rr.l0,L1:rr.l1,pitch:G.roofPitch,eo:G.eaveOverhang||0,go:G.gableOverhang||0,kind:'gable',main:true})}
+    // dach z części (obrys L / T, dach malowany): więźba liczona osobno dla każdej części, wyniki zsumowane
+    const nameOf=(w,i)=>w.name||(i===0?'Dach główny':w.level==='low'?'Dach parteru':'Skrzydło '+(i+1)),flat=[],parts=[];
+    ws.forEach((w,i)=>{if(w.flat){flat.push({w,name:nameOf(w,i)});return}
+      const P={S:w.span,across:w.slopeX,A0:w.slopeX?w.x0:w.z0,L0:w.l0,L1:w.l1,pitch:w.pitch??G.roofPitch,eo:w.eo??(G.eaveOverhang||0),go:w.go??(G.gableOverhang||0),kind:w.kind||'gable',r:w.r,main:parts.length===0};
+      let R=core(project,P.main?set:{...set,posts:null},q,G,K,P);if(!P.main&&set.system!=='auto'&&R.systems[set.system]&&!R.systems[set.system].ok)R=core(project,{...set,system:'auto',posts:null},q,G,K,P); // układ wybrany ręcznie – tam, gdzie pasuje
+      R.name=nameOf(w,i);parts.push(R)});
+    if(!parts.length)return {ok:false,set,why:'Dach płaski – bez więźby (stropodach liczony w module Konstrukcja).'};
+    const main=parts[0],many=parts.length>1||flat.length>0,pre=(R,t)=>many?R.name+': '+t:t;
+    const members=parts.flatMap(R=>R.members.map(m=>({...m,name:pre(R,m.name)})));
+    for(const f of flat)members.push({name:f.name+': dach płaski (stropodach)',sec:'strop / belki stropodachu',len:f.w.x1-f.w.x0,n:1,note:'bez więźby, ocieplenie i hydroizolacja z góry'});
+    const issues=parts.flatMap(R=>R.issues.map(x=>({...x,text:pre(R,x.text)}))),good=[...new Set(parts.flatMap(R=>R.good))],items=parts.flatMap(R=>R.cost.items.map(x=>({...x,name:pre(R,x.name)})));
+    const pen=issues.reduce((s,i)=>s+i.p,0),score=Math.round(Math.max(0,10-pen)*10)/10,total=items.reduce((s,i)=>s+i.v,0);
+    return {...main,members,issues,good,score,cost:{items,total},parts:parts.map(R=>({name:R.name,system:R.system,auto:R.auto,geom:R.geom,lines:R.lines,posts:R.posts,members:R.members,score:R.score})),flatParts:flat.map(f=>f.name)}}
   global.HouserRoof={SYSTEMS,LIM,PRICE,DEF,settings,evaluate};
 })(typeof window!=='undefined'?window:globalThis);
