@@ -185,20 +185,44 @@ function num(v,onChange){const e=document.createElement('input');e.type='number'
 
 // ---------- elewacja
 function el(tag,a,p,txt){const e=document.createElementNS(NS,tag);for(const k in a)e.setAttribute(k,a[k]);if(txt!=null)e.textContent=txt;if(p)p.appendChild(e);return e}
+// dach malowany z części (roofShape 'manual'): każda część rzutowana na elewację osobno – ściany pod nią, szczyt albo połać
+function manualWings(fac){if(!project||HouserModel.normalize(project.elevationSettings||{},9).roofShape!=='manual'||!project.roof?.parts?.length)return null;
+  const ws=HouserModel.roofWings(project);if(!ws.length||!ws[0].manual)return null;const g=grid(),Wm=g.width*g.cellMeters,Hm=g.height*g.cellMeters,sm=sideMap(),side=Object.keys(sm).find(k=>sm[k]===fac);
+  const hx=side==='bottom'?(x=>x):side==='top'?(x=>Wm-x):side==='left'?(z=>z):(z=>Hm-z),alongX=side==='top'||side==='bottom';
+  const items=ws.map(w=>{const gv=alongX?w.slopeX:!w.slopeX,dep=side==='bottom'?Hm-w.z1:side==='top'?w.z0:side==='left'?w.x0:Wm-w.x1;
+    const S=w.span,tan=S>0?w.rise/(S/2):0,a0=w.slopeX?w.x0:w.z0;let poly,prof;
+    if(gv){const yAt=d=>d<=w.r?w.eave+tan*d:w.eave+tan*(S-d),eo=w.eo||0,pts=[[-eo,w.eave-eo*tan],[0,w.eave]];
+      if(w.flat){pts.length=0;pts.push([-eo,w.eave],[S+eo,w.eave],[S+eo,w.eave+.3],[-eo,w.eave+.3])}
+      else{if(w.r>0&&w.r<S){pts.push([w.r,w.eave+tan*w.r]);if(w.step>0)pts.push([w.r,w.eave+tan*(S-w.r)])}else pts.push(w.r>=S?[S,w.eave+tan*S]:[0,w.eave+tan*S]);pts.push([S,w.eave],[S+eo,w.eave-eo*tan])}
+      poly=pts.map(([d,y])=>[hx(a0+d),y]);prof=h=>{for(let d=0;d<=S;d+=.05)if(Math.abs(hx(a0+d)-h)<.03)return w.flat?w.eave:yAt(d);return null}}
+    else{const go=w.go||0,l0=w.l0-go,l1=w.l1+go,top=w.flat?w.eave+.3:w.top,y0=w.flat?w.eave:w.eave-(w.eo||0)*tan;
+      poly=w.hip?[[l0,y0],[l1,y0],[l1-Math.min(S/2,(l1-l0)/2),top],[l0+Math.min(S/2,(l1-l0)/2),top]].map(([l,y])=>[hx(l),y]):[[l0,y0],[l1,y0],[l1,top],[l0,top]].map(([l,y])=>[hx(l),y]);prof=()=>w.flat?w.eave:w.eave}
+    const wa=[hx(alongX?w.x0:w.z0),hx(alongX?w.x1:w.z1)].sort((p,q)=>p-q);return {w,gv,dep,poly,prof,h0:wa[0],h1:wa[1]}}).sort((p,q)=>q.dep-p.dep);
+  const roofAt=h=>{let best=null;for(const it of items)if(h>=it.h0-1e-6&&h<=it.h1+1e-6&&(!best||it.dep<best.dep))best=it;if(!best)return geom().eave;const y=best.prof(h);return y==null?best.w.eave:y};
+  const near=items.filter(it=>it.dep<.3);return {items,roofAt,top:Math.max(...items.map(it=>it.w.flat?it.w.eave+.3:it.w.top)),gable:near.some(it=>it.gv&&!it.w.flat)}}
+function drawManualWings(MW,svg,X,Y){const WALL={white:'#fbfbf9',graphite:'#4b5563',wood:'#b08259'};
+  for(const it of MW.items){const w=it.w;
+    el('rect',{x:X(it.h0),y:Y(w.eave),width:(it.h1-it.h0)*60,height:w.eave*60,fill:WALL[w.wall]||'#f5f3ef',stroke:'#0f172a','stroke-width':2},svg);
+    const pts=it.poly.map(([h,y])=>X(h)+','+Y(y)).join(' ');
+    if(it.gv&&!w.flat){const inner=it.poly.filter(([,y])=>y>=w.eave-1e-6);el('polygon',{points:inner.map(([h,y])=>X(h)+','+Y(y)).join(' '),fill:w.gableFinish==='wood'?'#b08259':(WALL[w.wall]||'#ece8e1'),stroke:'#0f172a','stroke-width':2},svg);
+      const edge=it.poly.filter(([,y],k)=>k===0||k===it.poly.length-1||y>w.eave+1e-6);const ep=edge.map(([h,y])=>X(h)+','+Y(y)).join(' ');if(w.frame){el('polyline',{points:ep,fill:'none',stroke:'#334155','stroke-width':16},svg);el('polyline',{points:ep,fill:'none',stroke:'#ffffff','stroke-width':12},svg)}
+      else el('polyline',{points:ep,fill:'none',stroke:'#374151','stroke-width':6,'stroke-linejoin':'miter'},svg)}
+    else el('polygon',{points:pts,fill:w.flat?'#374151':'#475569',stroke:w.frame?'#ffffff':'#1f2937','stroke-width':w.frame?8:2,'paint-order':'stroke'},svg)}}
 function renderElev(){
   const T=$('facTabs');T.innerHTML='';const root=$('elev');root.innerHTML='';
   if(!project){root.innerHTML='<div class="card"><div class="empty">Brak projektu.</div></div>';return}
   for(const f of ORD){const b=document.createElement('button');b.className='btn'+(f===facade?' active':'');b.textContent=PL[f];b.onclick=()=>{facade=f;renderAll()};T.appendChild(b)}
-  const G=geom(),L=facadeLen(facade),gable=isGable(facade),S=60,pad=40,H=(gable?G.ridgeY:G.eave+G.rise)+.4,Wp=L*S+2*pad,Hp=H*S+2*pad;
+  const MW=manualWings(facade),G=geom(),L=facadeLen(facade),gable=MW?MW.gable:isGable(facade),S=60,pad=40,H=(MW?MW.top+.3:gable?G.ridgeY:G.eave+G.rise)+.4,Wp=L*S+2*pad,Hp=H*S+2*pad;
   const card=document.createElement('div');card.className='card';card.innerHTML='<h2>Elewacja '+PL[facade].toLowerCase()+'<span>'+(gable?'ściana szczytowa':'ściana okapowa – nad nią połać dachu')+' · '+L.toFixed(2)+' m</span></h2>';
   const svg=el('svg',{viewBox:'0 0 '+Wp+' '+Hp},card);const X=h=>pad+h*S,Y=y=>Hp-pad-y*S;
   el('rect',{x:0,y:Y(0),width:Wp,height:pad,fill:'#e7e2d9'},svg);
-  el('rect',{x:X(0),y:Y(G.eave),width:L*S,height:G.eave*S,fill:'#f5f3ef',stroke:'#0f172a','stroke-width':2},svg);
+  if(MW)drawManualWings(MW,svg,X,Y);
+  else el('rect',{x:X(0),y:Y(G.eave),width:L*S,height:G.eave*S,fill:'#f5f3ef',stroke:'#0f172a','stroke-width':2},svg);
   el('line',{x1:X(0),y1:Y(G.groundHeight),x2:X(L),y2:Y(G.groundHeight),stroke:'#94a3b8','stroke-dasharray':'5 4'},svg);
-  const roofAt=h=>G.eave+G.rise*Math.max(0,1-Math.abs(h-L/2)/(L/2));
-  if(gable)el('polygon',{points:[[0,G.eave],[L/2,G.ridgeY],[L,G.eave]].map(([h,y])=>X(h)+','+Y(y)).join(' '),fill:'#ece8e1',stroke:'#0f172a','stroke-width':2},svg);
+  const roofAt=MW?MW.roofAt:h=>G.eave+G.rise*Math.max(0,1-Math.abs(h-L/2)/(L/2));
+  if(MW);else if(gable)el('polygon',{points:[[0,G.eave],[L/2,G.ridgeY],[L,G.eave]].map(([h,y])=>X(h)+','+Y(y)).join(' '),fill:'#ece8e1',stroke:'#0f172a','stroke-width':2},svg);
   else el('rect',{x:X(-.3),y:Y(G.eave+G.rise),width:(L+.6)*S,height:G.rise*S,fill:'#475569',stroke:'#1f2937','stroke-width':2},svg);
-  if(gable){el('line',{x1:X(-.3),y1:Y(G.eave-.3*Math.tan(G.roofPitch*Math.PI/180)),x2:X(L/2),y2:Y(G.ridgeY),stroke:'#374151','stroke-width':6},svg);el('line',{x1:X(L+.3),y1:Y(G.eave-.3*Math.tan(G.roofPitch*Math.PI/180)),x2:X(L/2),y2:Y(G.ridgeY),stroke:'#374151','stroke-width':6},svg)}
+  if(gable&&!MW){el('line',{x1:X(-.3),y1:Y(G.eave-.3*Math.tan(G.roofPitch*Math.PI/180)),x2:X(L/2),y2:Y(G.ridgeY),stroke:'#374151','stroke-width':6},svg);el('line',{x1:X(L+.3),y1:Y(G.eave-.3*Math.tan(G.roofPitch*Math.PI/180)),x2:X(L/2),y2:Y(G.ridgeY),stroke:'#374151','stroke-width':6},svg)}
   // wnęki: fragment ściany cofnięty względem lica elewacji (np. wejście pod piętrem) – cień, obrys i głębokość
   {const g=grid(),c=g.cellMeters,side=Object.keys(sideMap()).find(k=>sideMap()[k]===facade),Wc=g.width,Hc=g.height,fls=floors().slice(0,2);
     const n=side==='top'||side==='bottom'?Wc:Hc;
@@ -221,6 +245,7 @@ function renderElev(){
     let pts;
     if(i.shape==='roof'&&!gable){const sn=Math.sin(G.roofPitch*Math.PI/180),y0=Math.min(G.eave+G.rise-.3,G.eave+i.sill*sn),y1=Math.min(G.eave+G.rise-.1,y0+i.height*sn);pts=[[r.h0+.05,y0],[r.h1-.05,y0],[r.h1-.05,y1],[r.h0+.05,y1]]}
     else if(i.shape==='sloped'&&(i.slope==='manual'||(gable&&base>0))){const y0=base+i.sill,lim=h=>base+O.slopedTop(i,h-r.h0,r.len,base>0?(gable?roofAt(h):G.eave)-base:G.groundHeight+.2);pts=[[r.h0+.05,y0],[r.h1-.05,y0],[r.h1-.05,lim(r.h1-.05)],[r.h0+.05,lim(r.h0+.05)]]}
+    else if(i.shape==='gable'&&MW){const y0=base+i.sill,lim=h=>Math.max(y0+.3,roofAt(h)-.12),hs=[r.h0+.05];for(let h=Math.ceil((r.h0+.05)/.25)*.25;h<r.h1-.05;h+=.25)hs.push(h);hs.push(r.h1-.05);pts=[[r.h0+.05,y0],[r.h1-.05,y0],...hs.reverse().map(h=>[h,lim(h)])]}
     else{const y0=base+i.sill,y1=y0+i.height;pts=[[r.h0+.05,y0],[r.h1-.05,y0],[r.h1-.05,y1],[r.h0+.05,y1]]}
     const g=el('g',{style:'cursor:pointer'},svg);g.addEventListener('click',()=>{selected=r.id;renderAll()});
     el('polygon',{points:pts.map(([h,y])=>X(h)+','+Y(y)).join(' '),fill:'#f8fafc',stroke:st,'stroke-width':sw},g);

@@ -12,6 +12,7 @@ const snap={};
 
 // ---------- 1) każdy dom: liczby i granice
 for(const f of examples){const p=JSON.parse(fs.readFileSync(path.join(ROOT,'examples',f),'utf8'));console.log('• '+f);
+  {const d=p.definitionSnapshot||{};ok(Array.isArray(d.openingTypes)&&d.openingTypes.length&&d.validationLevels&&d.floors,f+': definicja kompletna (Układ pomieszczeń ją wczyta)')}
   const q=W.HouserQuantities.compute(p);ok(q.usableTotal>20&&q.usableTotal<600,f+': powierzchnia użytkowa '+q.usableTotal);
   ok(Math.abs(q.rooms.reduce((a,r)=>a+r.usable,0)-q.usableTotal)<.5,f+': suma pokoi = powierzchnia użytkowa');
   ok(q.runs.filter(r=>r.ext&&(r.base==='window'||r.base==='hst')).every(r=>r.price&&fin(r.price.win)),f+': każde okno zewnętrzne ma cenę');
