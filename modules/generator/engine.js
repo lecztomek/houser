@@ -22,7 +22,7 @@
     // metraż w widełkach (dawniej jedna liczba 'area' = widełki ±5%)
     const legacy=Math.max(0,+(raw&&raw.area)||0);o.areaMin=Math.max(0,+o.areaMin||0);o.areaMax=Math.max(0,+o.areaMax||0);if(!o.areaMin&&!o.areaMax&&legacy){o.areaMin=Math.round(legacy*.95);o.areaMax=Math.round(legacy*1.05)}
     if(o.areaMin&&o.areaMax&&o.areaMin>o.areaMax)[o.areaMin,o.areaMax]=[o.areaMax,o.areaMin];o.area=o.areaMin&&o.areaMax?(o.areaMin+o.areaMax)/2:o.areaMin?o.areaMin*1.05:o.areaMax?o.areaMax*.95:0;
-    o.salonMin=Math.max(0,+o.salonMin||0);o.masterMin=Math.max(0,+o.masterMin||0);if(!Array.isArray(o.rules))o.rules=[];if(!Array.isArray(o.prefs))o.prefs=[];
+    o.salonMin=Math.max(0,+o.salonMin||0);o.masterMin=Math.max(0,+o.masterMin||0);if(!Array.isArray(o.rules))o.rules=[];if(!Array.isArray(o.prefs))o.prefs=[];if(!Array.isArray(o.cat))o.cat=[];
     // zabezpieczenie silnika (zwykle załatwia to już kreator): L tylko parterowy, antresola tylko z poddaszem / piętrem
     if(o.storeys==='1'&&Array.isArray(o.extras))o.extras=o.extras.filter(x=>x!=='mezz');
     for(const q of RU.QUESTIONS)if((q.type==='choice'||q.type==='cards')&&!q.options.some(([v])=>String(v)===String(o[q.id])))o[q.id]=q.def;
@@ -260,7 +260,8 @@
           if(ws==='barn'){if(!t.hab){put(run,Math.floor((run.length-1)/2),1,'window','balcony');need=0;continue}
             if(gb){const n=Math.min(run.length-2,Math.max(3,need)),s0=Math.floor((run.length-n)/2);put(run,s0,n,'window','gable');need-=n;continue}
             // ściana okapowa: wąskie pionowe okna (0,5 m) parami
-            const k=Math.min(run.length>=8?2:1,Math.ceil(need/2)+1);for(let i=0;i<k;i++){const s0=Math.round((run.length)*(i+1)/(k+1))-1;put(run,Math.max(0,s0),1,'window','balcony')}need-=Math.max(4,k*3);continue}
+            // ile wąskich okien (0,5 × 2,2 m) potrzeba do 1/8 podłogi; co najmniej 2 kratki odstępu
+            const want=Math.max(1,Math.ceil(need*C*1.4/(C*2.2))),k=Math.max(1,Math.min(want,Math.floor((run.length+1)/3)));for(let i=0;i<k;i++){const s0=Math.round((run.length)*(i+1)/(k+1))-1;put(run,Math.max(0,s0),1,'window','balcony')}need-=Math.ceil(k*2.2/1.4);continue}
           const n=Math.min(need,run.length-2,8),s0=Math.floor((run.length-n)/2);put(run,s0,n,'window',garden&&t.hab&&ws!=='classic'?'balcony':'standard');need-=n}}
       out[f]=L}
     return out}
@@ -307,6 +308,19 @@
     // pomieszczenie na rogu: ściany zewnętrzne z co najmniej dwóch stron (min. 1 m każda)
     // wejście do pomieszczenia z jednego z wymienionych (np. z holu albo wiatrołapu)
     doorFrom:(X,c)=>{const l=Math.max(0,...(c.from||[]).map(a=>X.doorLen(a,c.room,c.types||['door'])));return {g:l>=+c.meters-.01?1:0,d:fmt(l)+' m'}},
+    // ---------- katalog zasad (WT, Neufert, Alexander, praktyka)
+    // brak drzwi / przejścia między pomieszczeniem a którymkolwiek z listy (np. łazienka – kuchnia)
+    noOpening:(X,c)=>{const bad=(c.bs||[]).filter(b=>X.doorLen(c.room,b,['door','opening'])>0);return {g:bad.length?0:1,d:bad.map(X.name).join(', ')}},
+    // środki pomieszczeń nie dalej niż max [m]
+    nearTo:(X,c)=>{const a=X.R(c.a),b=X.R(c.b);if(!a||!b)return {g:1};const d=Math.hypot((a.x0+a.x1-b.x0-b.x1)/2*C,(a.y0+a.y1-b.y0-b.y1)/2*C);return {g:d<=+c.max?1:Math.max(0,1-(d-c.max)/c.max),d:fmt(d)+' m'}},
+    // wspólna ściana z jednym z pomieszczeń listy
+    adjacentAny:(X,c)=>{if(!X.R(c.room))return {g:1};const ok=(c.any||[]).some(b=>X.shared(c.room,b)>0);return {g:ok?1:0}},
+    // pomieszczenia z listy blisko siebie (największa odległość środków ≤ max) – krótkie instalacje
+    cluster:(X,c)=>{const rs=(c.rooms||[]).map(id=>X.R(id)).filter(Boolean);let d=0;for(const a of rs)for(const b of rs)d=Math.max(d,Math.hypot((a.x0+a.x1-b.x0-b.x1)/2*C,(a.y0+a.y1-b.y0-b.y1)/2*C));return {g:d<=+c.max?1:Math.max(0,1-(d-c.max)/c.max),d:fmt(d)+' m'}},
+    // przeszklenie min. 1/8 podłogi (okna i drzwi tarasowe na ścianach zewnętrznych pokoju)
+    windowRatio:(X,c)=>{const r=X.R(c.room);if(!r)return {g:1};const HV={roof:1.2,transom:.6,balcony:2.2,gable:2.6,standard:1.4};let gl=0;const arr=X.arr;
+      for(const o of X.lay.openings[c.floor||LO]||[]){if(o.t!=='window'&&o.t!=='hst')continue;const [bx,by]=o.b,p=arr[o.a[1]*X.W+o.a[0]],q=bx<0||by<0||bx>=X.W||by>=X.H?OUT:arr[by*X.W+bx];if(p!==c.room&&q!==c.room)continue;gl+=C*(o.t==='hst'?2.2:HV[o.v]||1.4)}
+      const need=r.area*(+c.ratio||.125);return {g:gl>=need-.01?1:Math.max(0,gl/need),d:fmt(gl)+' / '+fmt(need)+' m²'}},
     // ściana zewnętrzna od jednej z podanych stron świata (min. 1 m) / żadnej ściany zewnętrznej od podanych stron
     edgeAny:(X,c)=>{const r=X.R(c.room);if(!r)return {g:0};const ok=(c.edges||[]).some(e=>(r.ext[X.side(e)]||0)*C>=1);return {g:ok?1:0}},
     avoidEdge:(X,c)=>{const r=X.R(c.room);if(!r)return {g:1};const bad=(c.edges||[]).some(e=>(r.ext[X.side(e)]||0)>0);return {g:bad?0:1}},

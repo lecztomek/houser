@@ -22,6 +22,9 @@
     {when:a=>!x(a,'bath2')||a.storeys!=='1',hide:['rules:ensuite']},
     {when:a=>a.storeys!=='1',hide:['rules:masterQuiet']},
     {when:a=>a.storeys==='1',hide:['rules:bathOverBath']},
+    {when:a=>!x(a,'laundry'),hide:['cat:prLaundry']},
+    {when:a=>a.garage==='0',hide:['cat:prGarageBed']},
+    {when:a=>rl(a,'salonCorner'),hide:['cat:alTwoSides'],why:'salon na rogu – już obowiązkowo'},
     {when:a=>rl(a,'diningSalon'),force:{kitchen:'open'},why:'osobna jadalnia – kuchnia otwarta na jadalnię'},
     {when:a=>x(a,'mezz'),force:{winStyle:a=>a.winStyle==='sparse'||a.winStyle==='classic'?'barn':a.winStyle},why:'antresola – salon z dużym przeszkleniem'}
   ];

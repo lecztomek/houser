@@ -393,6 +393,11 @@ const base=JSON.parse(fs.readFileSync(path.join(ROOT,'examples','uklad-domu-v7.j
   const L=GN.buildUpper(P,b1.lay,b1.g,low),inLow=low.every(i=>{const b=L.blocks[i];for(let y=b.y;y<b.y+b.h;y++)for(let x=b.x;x<b.x+b.w;x++)if(L.grid.upper[y*L.W+x]!=='poza_obrysem')return false;return true});
   ok(inLow,'część niższa: nad parterowymi blokami nie ma piętra');
   const p=GN.toProject(P,L,'T',P.conditions);ok(p.elevationSettings.roofShape==='manual'&&p.roof.parts.some(q=>q.level==='low')&&p.roof.parts.some(q=>q.level==='top'&&q.type==='gable'),'część niższa: dach z części – wysoki dwuspadowy i niższy');}
+ // katalog zasad (WT, Neufert, Alexander, praktyka): domyślnie włączony, każdą zasadę da się wyłączyć
+ {const P=GN.program(W.HouserWizard.spec({storeys:'1',garage:'1'})),cat=P.conditions.filter(c=>/^c:/.test(c.rule));
+  ok(cat.length>=15&&cat.every(c=>GN.CHECKS[c.type])&&cat.some(c=>c.type==='windowRatio'&&c.severity==='hard')&&cat.some(c=>c.type==='noOpening'),'katalog zasad: '+cat.length+' zasad z katalogu, każda ma sprawdzenie');
+  const Q=GN.program(W.HouserWizard.spec({storeys:'1',cat:[]}));ok(!Q.conditions.some(c=>/^c:/.test(c.rule)),'katalog zasad: wyłączony katalog nie dodaje zasad');
+  const R=GN.run(P,{seed:1,pop:40,gens:25}),b=R.best;ok(b.ev.res.filter(r=>r.c.type==='windowRatio').every(r=>r.ok),'katalog zasad: generator daje okna min. 1/8 podłogi');}
  const P=GN.program({storeys:'attic'}),Z=GN.run(P,{seed:3,pop:20,gens:4}),f=GN.run(P,{seed:3,pop:20,gens:4,conditions:P.conditions.map(c=>c.type==='hallShare'?{...c,enabled:false}:c)});ok(f.best.ev.res.every(r=>r.c.type!=='hallShare'),'generator: wyłączony warunek nie jest liczony');}
 
 // ---------- składnia: każdy skrypt strony (pliki .js i <script> w .html) musi się dać sparsować

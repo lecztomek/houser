@@ -35,6 +35,10 @@
     ['kitchenHall','Wejście do kuchni z holu (zakupy nie przez salon)'],['pantryKitchen','Spiżarnia z wejściem z kuchni'],['bedsHall','Sypialnie wchodzą z holu (nie przez salon ani kuchnię)'],
     ['ensuite','Łazienka przy sypialni głównej (wejście z sypialni)'],['dressMaster','Garderoba z wejściem z sypialni głównej'],['masterQuiet','Sypialnia główna nie graniczy z salonem'],
     ['masterGarden','Sypialnia główna od ogrodu'],['bathOverBath','Łazienka piętra nad łazienką / kuchnią parteru (krótkie piony)'],['garageUtility','Z garażu do domu przez pom. techniczne']];
+  // katalog zasad: [id, krótka nazwa, opis, źródło] – domyślnie wszystkie włączone
+  const CAT_OPTS=[['wtWindows','Okna min. 1/8 podłogi','w każdym pokoju','WT 2021'],['wtKitchenWin','Kuchnia z oknem','aneks może bez – wtedy wentylacja','WT 2021'],['wtSizes','Minimalne metraże','salon ≥ 16 m², sypialnia ≥ 8 m²','WT 2021'],['wtWcKitchen','Łazienka nie z kuchni','bez wejścia z kuchni i spiżarni','WT 2021'],
+    ['alTwoSides','Salon z dwóch stron','światło z dwóch stron','Alexander'],['alGradient','Sypialnie w głębi','nie przy wejściu','Alexander'],
+    ['prKitchenNear','Kuchnia blisko wejścia','zakupy – do 9 m','praktyka'],['prWet','Mokre razem','kuchnia, łazienki, pralnia – krótkie instalacje','praktyka'],['prLaundry','Pralnia przy łazience','albo przy technicznym / holu','praktyka'],['prGarageBed','Garaż nie przy sypialni','hałas, spaliny','praktyka'],['prQuietBeds','Sypialnie nie od ulicy','cisza','praktyka']];
   // step – krok kreatora: bryla / program / reguly / okna / decyzje
   const QUESTIONS=[
     {id:'storeys',step:'bryla',label:'Kondygnacje',type:'choice',def:'1',options:[['1','parterowy'],['attic','z poddaszem użytkowym'],['full','piętrowy (pełne piętro)']]},
@@ -56,6 +60,7 @@
     {id:'stairs',step:'uklad',label:'Schody',type:'cards',def:'straight',options:[['straight','Proste','jeden bieg – najtańsze, najmniej miejsca w szerokości'],['L','L ze spocznikiem','zakręt 90°, wygodne'],['U','Dwubiegowe U','zawracające, krótkie'],['spiral','Kręcone','mało miejsca, mniej wygodne']]},
     {id:'stairsPlace',step:'uklad',label:'Gdzie schody',type:'choice',def:'hall',options:[['hall','w holu'],['salon','w salonie'],['any','gdzie pasuje']]},
     {id:'stairsUnder',step:'uklad',label:'Pod schodami',type:'choice',def:'open',options:[['open','ażurowe (otwarte)'],['closed','zabudowane – schowek']]},
+    {id:'cat',step:'uklad',label:'Katalog zasad',type:'multi',def:CAT_OPTS.map(o=>o[0]),options:CAT_OPTS},
     {id:'prefs',step:'uklad',label:'Strony świata (kreator stara się, ale nie wymusza)',type:'multi',def:['northUtil','salonSW','bedsES','kitchenNE'],options:[['northUtil','Garaż, techniczne, spiżarnia, łazienki – nie od południa'],['salonSW','Salon od południa albo zachodu'],['bedsES','Sypialnie od wschodu albo południa'],['kitchenNE','Kuchnia od północy albo wschodu']]},
     {id:'winStyle',step:'okna',label:'Styl okien',type:'cards',def:'barn',options:[['barn','Nowoczesna stodoła','przeszklony szczyt salonu od ogrodu, okna pod dach w szczytach, wąskie pionowe okna w ścianach bocznych'],
       ['glass','Przeszklenia od ogrodu','pokoje od ogrodu z oknami do podłogi, salon z szerokim HST'],['sparse','Oszczędnie od wejścia','od ulicy małe okna i naświetla, duże okna od ogrodu'],['classic','Klasyczne','równe okna na jednej linii nadproży']]},
@@ -65,7 +70,7 @@
     {id:'std',step:'decyzje',label:'Standard wykończenia',type:'choice',def:'std',options:[['eco','ekonomiczny'],['std','standard'],['high','podwyższony']]}
   ];
   const STEPS=[['bryla','Bryła i metraż'],['program','Program'],['reguly','Reguły'],['okna','Okna'],['decyzje','Decyzje']];
-  const one=a=>a.storeys==='1',x=(a,k)=>(a.extras||[]).includes(k),rl=(a,k)=>(a.rules||[]).includes(k),pf=(a,k)=>(a.prefs||[]).includes(k);
+  const one=a=>a.storeys==='1',x=(a,k)=>(a.extras||[]).includes(k),rl=(a,k)=>(a.rules||[]).includes(k),pf=(a,k)=>(a.prefs||[]).includes(k),ct=(a,k)=>(a.cat||[]).includes(k),tOf0=r=>TYPES[r.type]||{};
   // pomieszczenia z odpowiedzi; floor: 'ground' | 'upper' | 'night' (sypialnie: piętro albo parter w parterowym) | 'flex' (generator wybiera)
   const ROOMS=[
     {id:'wiatrolap',type:'wiatrolap',floor:'ground',area:()=>4.5},
@@ -122,6 +127,18 @@
     {id:'areaRange',group:'Powierzchnie',when:a=>a.areaMin>0||a.areaMax>0,make:(r,a)=>({type:'areaRange',gen:true,severity:'hard',min:a.areaMin,max:a.areaMax,label:'Powierzchnia użytkowa '+(a.areaMin?'od '+a.areaMin+' ':'')+(a.areaMax?'do '+a.areaMax+' ':'')+'m²'})},
     // ---------- zawsze: wejście
     {id:'entryHall',group:'Komunikacja',when:(a,P)=>P.has('wiatrolap'),make:()=>({type:'openingBetween',severity:'hard',floor:'ground',a:'wiatrolap',b:'hol',types:['door','opening'],meters:.8,label:'Wiatrołap łączy się z holem'})},
+    // ---------- katalog zasad (do wyłączenia w kreatorze; a.cat – lista włączonych). Źródła: WT 2021, Neufert, Alexander „A Pattern Language”, praktyka projektowa
+    {id:'c:wtWindows',group:'Katalog: WT',when:a=>ct(a,'wtWindows'),each:r=>tOf0(r).hab&&r.type!=='pustka',make:r=>({type:'windowRatio',gen:true,severity:'hard',room:r.id,ratio:.125,label:r.name+': okna min. 1/8 podłogi (WT)'})},
+    {id:'c:wtKitchenWin',group:'Katalog: WT',when:(a,P)=>ct(a,'wtKitchenWin')&&P.has('kuchnia'),make:(r,a)=>({type:'edge',severity:a.kitchen==='closed'?'hard':'medium',floor:'ground',room:'kuchnia',edge:'any',label:'Kuchnia z oknem (WT)'})},
+    {id:'c:wtSizes',group:'Katalog: WT',when:a=>ct(a,'wtSizes'),each:r=>r.type==='sypialnia'||r.type==='salon',make:r=>r.type==='salon'?{type:'minArea',severity:'hard',room:r.id,value:16,label:'Pokój dzienny min. 16 m² (WT)'}:{type:'minArea',severity:'hard',room:r.id,value:8,label:r.name+': min. 8 m² (WT)'}},
+    {id:'c:wtWcKitchen',group:'Katalog: WT',when:a=>ct(a,'wtWcKitchen'),each:r=>['lazienka','lazienka_p','wc'].includes(r.type),make:r=>({type:'noOpening',gen:true,severity:'hard',room:r.id,bs:['kuchnia','spizarnia','jadalnia'],label:r.name+': bez wejścia z kuchni i spiżarni (WT)'})},
+    {id:'c:alTwoSides',group:'Katalog: Alexander',when:a=>ct(a,'alTwoSides')&&!rl(a,'salonCorner'),make:()=>({type:'corner',gen:true,severity:'medium',floor:'ground',room:'salon',label:'Salon: światło z dwóch stron (Alexander)'})},
+    {id:'c:alGradient',group:'Katalog: Alexander',when:a=>ct(a,'alGradient'),each:r=>r.type==='sypialnia'&&r.f!=='upper',make:r=>({type:'notAdjacent',severity:'medium',floor:'ground',a:'wiatrolap',b:r.id,label:r.name+': w głębi domu, nie przy wejściu (Alexander)'})},
+    {id:'c:prKitchenNear',group:'Katalog: praktyka',when:(a,P)=>ct(a,'prKitchenNear')&&P.has('kuchnia'),make:()=>({type:'nearTo',gen:true,severity:'medium',floor:'ground',a:'wiatrolap',b:'kuchnia',max:9,label:'Kuchnia blisko wejścia (do 9 m – zakupy)'})},
+    {id:'c:prWet',group:'Katalog: praktyka',when:a=>ct(a,'prWet'),make:(r,a,P)=>({type:'cluster',gen:true,severity:'medium',floor:'ground',rooms:['kuchnia','lazienka','lazienka_p','lazienka2','wc','pralnia','tech'].filter(id=>P.rooms.some(x=>x.id===id&&x.f!=='upper')),max:11,label:'Pomieszczenia mokre blisko siebie (krótkie instalacje)'})},
+    {id:'c:prLaundry',group:'Katalog: praktyka',when:(a,P)=>ct(a,'prLaundry')&&P.has('pralnia'),make:()=>({type:'adjacentAny',gen:true,severity:'soft',floor:'auto',room:'pralnia',any:['lazienka','lazienka_p','lazienka2','tech','garderoba','hol','hol_gora'],label:'Pralnia przy łazience, technicznym albo holu'})},
+    {id:'c:prGarageBed',group:'Katalog: praktyka',when:(a,P)=>ct(a,'prGarageBed')&&P.has('garaz'),each:r=>r.type==='sypialnia'&&r.f!=='upper',make:r=>({type:'notAdjacent',severity:'medium',floor:'ground',a:'garaz',b:r.id,label:r.name+': nie przy garażu (hałas, spaliny)'})},
+    {id:'c:prQuietBeds',group:'Katalog: praktyka',when:a=>ct(a,'prQuietBeds'),each:r=>r.type==='sypialnia',make:(r,a)=>({type:'avoidEdge',gen:true,severity:'soft',room:r.id,edges:[D[a.entrance]],label:r.name+': nie od ulicy (cisza)'})},
     // ---------- strony świata (preferencje – ważne, nie twarde)
     {id:'p:northUtil',group:'Strony świata',when:a=>pf(a,'northUtil'),each:r=>['garaz','tech','spizarnia','pralnia','lazienka','lazienka_p','wc'].includes(r.type),make:(r)=>({type:'avoidEdge',gen:true,severity:'medium',room:r.id,edges:['south'],label:r.name+': nie od południa (słońce dla pokoi)'})},
     {id:'p:salonSW',group:'Strony świata',when:a=>pf(a,'salonSW'),make:()=>({type:'edgeAny',gen:true,severity:'medium',floor:'ground',room:'salon',edges:['south','west'],label:'Salon od południa albo zachodu'})},
@@ -137,5 +154,5 @@
     {id:'floorsBalance',group:'Oszczędność miejsca',when:a=>!one(a),make:()=>({type:'floorsBalance',gen:true,severity:'medium',tol:.12,label:'Parter i piętro podobnie wykorzystane (bez pustych metrów na żadnej kondygnacji)'})},
     {id:'stairs',group:'Komunikacja',when:a=>!one(a),make:()=>({type:'stairsFit',gen:true,severity:'hard',label:'Schody mieszczą się w holu na obu kondygnacjach'})}
   ];
-  global.HouserGenRules={TYPES,QUESTIONS,ROOMS,RULES,RULE_OPTS,STEPS};
+  global.HouserGenRules={TYPES,QUESTIONS,ROOMS,RULES,RULE_OPTS,STEPS,CAT_OPTS};
 })(typeof window!=='undefined'?window:globalThis);
