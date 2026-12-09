@@ -15,14 +15,18 @@
   const tOf=r=>T[r.type]||{};
 
   // ---------- ankieta -> odpowiedzi znormalizowane
-  function answers(raw){const o={};for(const q of RU.QUESTIONS)o[q.id]=raw&&raw[q.id]!=null?raw[q.id]:(Array.isArray(q.def)?q.def.slice():q.def);
+  // odpowiedzi -> założenia generatora (wartości domyślne, zakresy). Zależności między opcjami liczy silnik kreatora (wizard.js).
+  function answers(raw){return baseAnswers(raw)}
+  function baseAnswers(raw){const o={};for(const q of RU.QUESTIONS)o[q.id]=raw&&raw[q.id]!=null?raw[q.id]:(Array.isArray(q.def)?q.def.slice():q.def);
     o.persons=Math.max(1,Math.min(10,Math.round(+o.persons||4)));o.beds=Math.max(1,Math.min(6,Math.round(+o.beds||3)));
     // metraż w widełkach (dawniej jedna liczba 'area' = widełki ±5%)
     const legacy=Math.max(0,+(raw&&raw.area)||0);o.areaMin=Math.max(0,+o.areaMin||0);o.areaMax=Math.max(0,+o.areaMax||0);if(!o.areaMin&&!o.areaMax&&legacy){o.areaMin=Math.round(legacy*.95);o.areaMax=Math.round(legacy*1.05)}
     if(o.areaMin&&o.areaMax&&o.areaMin>o.areaMax)[o.areaMin,o.areaMax]=[o.areaMax,o.areaMin];o.area=o.areaMin&&o.areaMax?(o.areaMin+o.areaMax)/2:o.areaMin?o.areaMin*1.05:o.areaMax?o.areaMax*.95:0;
     o.salonMin=Math.max(0,+o.salonMin||0);o.masterMin=Math.max(0,+o.masterMin||0);if(!Array.isArray(o.rules))o.rules=[];
-    for(const q of RU.QUESTIONS)if(q.type==='choice'&&!q.options.some(([v])=>String(v)===String(o[q.id])))o[q.id]=q.def;
-    o.garage=String(o.garage);if(!Array.isArray(o.extras))o.extras=[];if(!o.garage||o.garage==='0')o.rules=o.rules.filter(r=>r!=='garageUtility');if(o.storeys==='1')o.extras=o.extras.filter(e=>e!=='mezz');if(o.shape==='L'&&o.storeys!=='1')o.shape='any';return o}
+    // zabezpieczenie silnika (zwykle załatwia to już kreator): L tylko parterowy, antresola tylko z poddaszem / piętrem
+    if(o.shape==='L'&&o.storeys!=='1')o.shape='any';if(o.storeys==='1'&&Array.isArray(o.extras))o.extras=o.extras.filter(x=>x!=='mezz');
+    for(const q of RU.QUESTIONS)if((q.type==='choice'||q.type==='cards')&&!q.options.some(([v])=>String(v)===String(o[q.id])))o[q.id]=q.def;
+    o.garage=String(o.garage);if(!Array.isArray(o.extras))o.extras=[];return o}
   // ---------- program: pomieszczenia i warunki z reguł
   function program(raw){const A=answers(raw),one=A.storeys==='1',rooms=[];
     const P={A,rooms,one,floors:one?[LO]:[LO,UP],has:id=>rooms.some(r=>r.id===id),room:id=>rooms.find(r=>r.id===id)};

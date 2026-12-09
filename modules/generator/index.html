@@ -34,6 +34,7 @@ h1{font-size:30px;line-height:1.2;margin:0 0 8px;letter-spacing:-.01em}
 .step button:hover{border-color:#0f766e;color:#0f766e}.step .v{font-size:30px;font-weight:800;min-width:40px;text-align:center}
 .seg{display:inline-flex;background:#e2e8f0;border-radius:14px;padding:4px;gap:4px;flex-wrap:wrap}
 .seg button{border:0;background:transparent;font:inherit;font-size:16px;font-weight:700;padding:10px 16px;border-radius:10px;cursor:pointer;color:#334155}
+.seg button:disabled{opacity:.35;cursor:not-allowed}.lock{font-size:14px;color:#b45309;margin:10px 0 0}
 .seg button.on{background:#fff;color:#0f766e;box-shadow:0 1px 4px rgba(15,23,42,.12)}
 .chips{display:flex;flex-wrap:wrap;gap:12px}
 .chip{border:2px solid var(--hs-line);background:#fff;border-radius:16px;padding:14px 18px;font:inherit;font-size:17px;font-weight:700;cursor:pointer;color:#0f172a;text-align:left}
@@ -75,6 +76,7 @@ details.adv{margin-top:22px;background:#fff;border:1px solid var(--hs-line);bord
 <script src="../../shared/stairs.js"></script>
 <script src="rules.js"></script>
 <script src="engine.js"></script>
+<script src="wizard.js"></script>
 <script>
 const $=id=>document.getElementById(id),esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const fmt=(v,d=1)=>(Math.round(v*10**d)/10**d).toLocaleString('pl-PL',{minimumFractionDigits:d,maximumFractionDigits:d});
@@ -82,7 +84,10 @@ const G=HouserGen,RU=HouserGenRules,KEY='houser:generator:v3';
 let S={answers:{},i:0},P=null,vars=[],sel=-1,busy=false;
 try{const o=JSON.parse(localStorage.getItem(KEY)||'null');if(o)S={answers:o.answers||{},i:+o.i||0}}catch(_){}
 const persist=()=>{try{localStorage.setItem(KEY,JSON.stringify({answers:S.answers,i:S.i}))}catch(_){}};
-const A=()=>G.answers(S.answers),set=(k,v)=>{S.answers[k]=v;persist();draw()};
+// silnik kreatora: odpowiedzi + zależności -> plik założeń (spec), ukryte / zablokowane / wymuszone opcje
+const WZ=HouserWizard;let CF=WZ.configure(S.answers);
+const A=()=>CF.spec,set=(k,v)=>{S.answers[k]=v;CF=WZ.configure(S.answers);persist();draw()};
+const hid=k=>CF.hidden.has(k),dis=k=>CF.disabled.get(k),frc=k=>CF.forced.get(k);
 // ---------- obrazki (proste szkice)
 const ST='stroke="#0f172a" stroke-width="3" stroke-linejoin="round" fill="none"',GR='#0f766e';
 const SVG=b=>'<svg viewBox="0 0 200 110" xmlns="http://www.w3.org/2000/svg">'+b+'</svg>';
@@ -103,26 +108,27 @@ const PIC={
   wclassic:SVG('<rect x="20" y="40" width="160" height="55" fill="#f8fafc" stroke="#0f172a" stroke-width="3"/>'+[35,75,125,155].map(x=>'<rect x="'+x+'" y="52" width="18" height="22" fill="#9cc8e7" stroke="#0f172a" stroke-width="2"/>').join('')+'<line x1="10" y1="95" x2="190" y2="95" stroke="#94a3b8" stroke-width="3"/>')
 };
 // ---------- elementy
-const cards=(key,opts,{auto=true}={})=>'<div class="cards">'+opts.map(o=>'<div class="card'+(String(A()[key])===String(o.v)?' on':'')+(o.off?' off':'')+'" data-card="'+key+'" data-v="'+esc(o.v)+'"'+(auto?' data-auto="1"':'')+'><span class="ok">✓</span>'+(o.pic?PIC[o.pic]:'')+'<div class="t">'+esc(o.t)+'</div>'+(o.d?'<div class="d">'+esc(o.d)+'</div>':'')+'</div>').join('')+'</div>';
-const seg=(key,opts)=>'<div class="seg">'+opts.map(([v,l])=>'<button data-seg="'+key+'" data-v="'+esc(v)+'" class="'+(String(A()[key])===String(v)?'on':'')+'">'+esc(l)+'</button>').join('')+'</div>';
+const lockNote=key=>frc(key)?'<p class="lock">🔒 '+esc(frc(key))+'</p>':'';
+const cards=(key,opts,{auto=true}={})=>'<div class="cards">'+opts.filter(o=>!hid(key+':'+o.v)).map(o=>{const why=dis(key+':'+o.v),lk=!!frc(key)&&String(A()[key])!==String(o.v);return '<div class="card'+(String(A()[key])===String(o.v)?' on':'')+(why||lk?' off':'')+'" data-card="'+key+'" data-v="'+esc(o.v)+'"'+(auto?' data-auto="1"':'')+'><span class="ok">✓</span>'+(o.pic?PIC[o.pic]:'')+'<div class="t">'+esc(o.t)+'</div><div class="d">'+esc(why?'🔒 '+why:o.d||'')+'</div></div>'}).join('')+'</div>'+lockNote(key);
+const seg=(key,opts)=>'<div class="seg">'+opts.filter(([v])=>!hid(key+':'+v)).map(([v,l])=>{const why=dis(key+':'+v)||(frc(key)&&String(A()[key])!==String(v)?frc(key):'');return '<button data-seg="'+key+'" data-v="'+esc(v)+'" class="'+(String(A()[key])===String(v)?'on':'')+'"'+(why?' disabled title="'+esc(why)+'"':'')+'>'+esc(l)+'</button>'}).join('')+'</div>'+(frc(key)?'<div class="lock" style="width:100%">🔒 '+esc(frc(key))+'</div>':'');
 const row=(l,h,ctl)=>'<div class="row"><div><div class="l">'+esc(l)+'</div>'+(h?'<div class="h">'+esc(h)+'</div>':'')+'</div>'+ctl+'</div>';
 const stepper=(key,min,max)=>'<div class="step"><button data-st="'+key+'" data-d="-1" data-min="'+min+'" data-max="'+max+'">−</button><span class="v">'+A()[key]+'</span><button data-st="'+key+'" data-d="1" data-min="'+min+'" data-max="'+max+'">+</button></div>';
 const OPEN=new Set(),more=(id,l,inner)=>'<details class="more" data-more="'+id+'"'+(OPEN.has(id)?' open':'')+'><summary>'+esc(l)+'</summary><div class="mi">'+inner+'</div></details>';
-const tog=(key,v,l,h,ic)=>{const on=(A()[key]||[]).includes(v);return '<button class="chip'+(on?' on':'')+'" data-tog="'+key+'" data-v="'+esc(v)+'">'+(ic?'<span class="ic">'+ic+'</span>':'')+esc(l)+(h?'<small>'+esc(h)+'</small>':'')+'</button>'};
+const tog=(key,v,l,h,ic)=>{if(hid(key+':'+v))return '';const on=(A()[key]||[]).includes(v);return '<button class="chip'+(on?' on':'')+'" data-tog="'+key+'" data-v="'+esc(v)+'">'+(ic?'<span class="ic">'+ic+'</span>':'')+esc(l)+(h?'<small>'+esc(h)+'</small>':'')+'</button>'};
 // ---------- ekrany kreatora (jedno pytanie na ekran)
 const SCREENS=[
   {t:'Ile kondygnacji?',s:'Od tego zależy, gdzie będą sypialnie.',r:()=>cards('storeys',[{v:'1',t:'Parterowy',d:'wszystko na jednym poziomie',pic:'s1'},{v:'attic',t:'Z poddaszem',d:'sypialnie pod dachem',pic:'sattic'},{v:'full',t:'Piętrowy',d:'pełne piętro',pic:'sfull'}])},
-  {t:'Jaki kształt?',s:'Widok z góry. Kształt L jest dostępny dla domów parterowych.',r:a=>cards('shape',[{v:'rect',t:'Prostokąt',d:'zwarty i tani',pic:'rect'},{v:'barn',t:'Stodoła',d:'wąski i długi',pic:'barn'},{v:'L',t:'Litera L',d:'dwa skrzydła',pic:'L',off:a.storeys!=='1'},{v:'any',t:'Wybierz za mnie',d:'kreator sprawdzi różne',pic:'any'}])},
-  {t:'Jaki styl?',s:'Styl ustawia dach, kolory i wykończenie.',r:a=>cards('roofStyle',[{v:'barn',t:'Nowoczesna stodoła',d:'stromy dach bez okapów, biała rama',pic:'rbarn'},{v:'classic',t:'Klasyczny',d:'dachówka, okapy',pic:'rclassic'},{v:'flat',t:'Płaski dach',d:'prosta, nowoczesna bryła',pic:'rflat'}],{auto:!(a.shape==='L'||a.garage!=='0')})+
-    ((a.shape==='L'||a.garage!=='0')&&a.roofStyle!=='flat'?'<div style="margin-top:22px">'+row('Dach skrzydła i garażu','płaski wygląda jak grafitowa przybudówka',seg('wingRoof',[['flat','płaski'],['same','taki sam jak dom']]))+'</div>':'')},
+  {t:'Jaki kształt?',s:'Widok z góry.',r:a=>cards('shape',[{v:'rect',t:'Prostokąt',d:'zwarty i tani',pic:'rect'},{v:'barn',t:'Stodoła',d:'wąski i długi',pic:'barn'},{v:'L',t:'Litera L',d:'dwa skrzydła',pic:'L'},{v:'any',t:'Wybierz za mnie',d:'kreator sprawdzi różne',pic:'any'}])},
+  {t:'Jaki styl?',s:'Styl ustawia dach, kolory i wykończenie.',r:a=>cards('roofStyle',[{v:'barn',t:'Nowoczesna stodoła',d:'stromy dach bez okapów, biała rama',pic:'rbarn'},{v:'classic',t:'Klasyczny',d:'dachówka, okapy',pic:'rclassic'},{v:'flat',t:'Płaski dach',d:'prosta, nowoczesna bryła',pic:'rflat'}],{auto:hid('wingRoof')})+
+    (!hid('wingRoof')?'<div style="margin-top:22px">'+row('Dach skrzydła i garażu','płaski wygląda jak grafitowa przybudówka',seg('wingRoof',[['flat','płaski'],['same','taki sam jak dom']]))+'</div>':'')},
   {t:'Ile metrów?',s:'Powierzchnia użytkowa, bez garażu.',r:a=>{const R=[[0,0,'Policz za mnie','z liczby osób'],[90,120,'90–120 m²','mały dom'],[120,150,'120–150 m²',''],[150,180,'150–180 m²',''],[180,220,'180–220 m²','duży dom'],[220,280,'220–280 m²','']];
     return '<div class="chips">'+R.map(([lo,hi,l,h])=>'<button class="chip'+((a.areaMin||0)===lo&&(a.areaMax||0)===hi?' on':'')+'" data-area="'+lo+','+hi+'">'+esc(l)+(h?'<small>'+esc(h)+'</small>':'')+'</button>').join('')+'</div>'}},
   {t:'Kto będzie mieszkał?',s:'Liczba osób i sypialni.',r:()=>row('Osoby','',stepper('persons',1,10))+row('Sypialnie','razem z sypialnią główną',stepper('beds',1,6))},
   {t:'Co jeszcze ma być w domu?',s:'Zaznacz, czego potrzebujesz. Hol, wiatrołap i pom. techniczne kreator doda sam.',r:a=>row('Garaż','w bryle domu',seg('garage',[['0','bez'],['1','1 auto'],['2','2 auta']]))+row('Kuchnia','',seg('kitchen',[['open','otwarta na salon'],['closed','osobna']]))+
     '<div class="chips" style="margin-top:16px">'+tog('extras','pantry','Spiżarnia','','🥫')+tog('extras','dress','Garderoba','','👔')+tog('extras','laundry','Pralnia','','🧺')+tog('extras','bath2','Druga łazienka','przy sypialni głównej','🛁')+'</div>'+
-    more('extras','Więcej pomieszczeń','<div class="chips">'+tog('extras','office','Gabinet','','💻')+tog('extras','guest','Pokój gościnny','','🛏️')+(a.storeys!=='1'?tog('extras','mezz','Antresola','pustka nad salonem','✨'):'')+'</div>')},
+    more('extras','Więcej pomieszczeń','<div class="chips">'+tog('extras','office','Gabinet','','💻')+tog('extras','guest','Pokój gościnny','','🛏️')+tog('extras','mezz','Antresola','pustka nad salonem','✨')+'</div>')},
   {t:'Jak ułożyć pokoje?',s:'Polecane zasady są już zaznaczone – możesz po prostu przejść dalej. Zaznaczone są obowiązkowe: kreator odrzuci układ, który ich nie spełnia.',r:a=>
-    '<div class="chips">'+tog('rules','salonHall','Salon z holu','nie przez kuchnię')+tog('rules','kitchenHall','Kuchnia z holu','zakupy nie przez salon')+tog('rules','bedsHall','Sypialnie z holu','nie przez salon')+tog('rules','ensuite','Łazienka przy sypialni','wejście z sypialni głównej')+tog('rules','masterQuiet','Cisza','sypialnia nie przy salonie')+tog('rules','pantryKitchen','Spiżarnia z kuchni','')+(a.garage!=='0'?tog('rules','garageUtility','Z garażu przez techniczne','nie prosto do salonu'):'')+'</div>'+
+    '<div class="chips">'+tog('rules','salonHall','Salon z holu','nie przez kuchnię')+tog('rules','kitchenHall','Kuchnia z holu','zakupy nie przez salon')+tog('rules','bedsHall','Sypialnie z holu','nie przez salon')+tog('rules','ensuite','Łazienka przy sypialni','wejście z sypialni głównej')+tog('rules','masterQuiet','Cisza','sypialnia nie przy salonie')+tog('rules','pantryKitchen','Spiżarnia z kuchni','')+tog('rules','garageUtility','Z garażu przez techniczne','nie prosto do salonu')+'</div>'+
     more('rules','Więcej zasad','<div class="chips">'+tog('rules','salonCorner','Salon na rogu','okna na dwie strony')+tog('rules','diningSalon','Osobna jadalnia','obok salonu i kuchni')+tog('rules','dressMaster','Garderoba z sypialni','')+tog('rules','masterGarden','Sypialnia od ogrodu','')+'</div>')+
     more('sizes','Wielkości pokoi',row('Salon co najmniej','0 = kreator dobierze',stepper('salonMin',0,80))+row('Sypialnia główna co najmniej','0 = kreator dobierze',stepper('masterMin',0,40)))},
   {t:'Jakie okna?',s:'Styl okien – kreator rozstawi je według niego.',r:()=>cards('winStyle',[{v:'barn',t:'Przeszklony szczyt',d:'szczyt salonu w szkle, wąskie pionowe okna',pic:'wbarn'},{v:'glass',t:'Dużo szkła od ogrodu',d:'okna do podłogi w pokojach od ogrodu',pic:'wglass'},{v:'sparse',t:'Oszczędnie od ulicy',d:'małe okna od wejścia, duże od ogrodu',pic:'wsparse'},{v:'classic',t:'Klasyczne',d:'równe okna w jednej linii',pic:'wclassic'}])},
@@ -134,7 +140,7 @@ const NS=SCREENS.length;
 // ---------- rysowanie
 function draw(){const a=A(),M=$('main');window.scrollTo&&0;
   if(S.i<NS){const sc=SCREENS[S.i];$('bar').style.width=Math.round(S.i/NS*100)+'%';$('cnt').textContent='Krok '+(S.i+1)+' z '+NS;
-    M.innerHTML='<h1>'+esc(sc.t)+'</h1><p class="sub">'+esc(sc.s)+'</p>'+sc.r(a);$('nav').hidden=false;$('back').disabled=S.i===0;$('next').textContent=S.i===NS-1?'Zaprojektuj dom →':'Dalej →';bind();return}
+    M.innerHTML='<h1>'+esc(sc.t)+'</h1><p class="sub">'+esc(sc.s)+'</p>'+sc.r(a)+(S.i===0?'<p style="margin-top:28px"><button class="btn" id="specUp">Wczytaj plik założeń</button></p>':'');$('nav').hidden=false;$('back').disabled=S.i===0;$('next').textContent=S.i===NS-1?'Zaprojektuj dom →':'Dalej →';bind();return}
   $('bar').style.width='100%';$('cnt').textContent=busy?'Projektuję…':'Gotowe';$('nav').hidden=busy;$('back').disabled=false;$('next').textContent=sel>=0?'Zapisz i otwórz dom →':'Spróbuj jeszcze raz';
   if(busy){M.innerHTML='<div class="gen"><div class="spin"></div><h1>Projektuję Twój dom…</h1><p class="sub" id="gt">Sprawdzam setki układów, to potrwa kilka sekund.</p><div class="live" id="live"></div></div>';return}
   if(!vars.length){M.innerHTML='<h1>Nie udało się</h1><p class="sub">Spróbuj jeszcze raz albo zmień założenia.</p>';return}
@@ -145,7 +151,7 @@ function draw(){const a=A(),M=$('main');window.scrollTo&&0;
       P.floors.map(f=>'<div>'+(P.floors.length>1?'<div class="grp">'+(f==='ground'?'Parter':a.storeys==='attic'?'Poddasze':'Piętro')+'</div>':'')+planSVG(p,f)+'</div>').join('')+
       '<p class="sub" style="margin:12px 0 0;font-size:15px">Po zapisaniu dom otworzy się w zwykłych modułach – obejrzysz go w 3D i dopracujesz szczegóły.</p></div>'+
       '<details class="adv"><summary>Dla zaawansowanych: jak wariant spełnia zasady</summary><ul class="rep">'+e.res.map(r=>'<li class="'+(r.ok?'good':r.c.severity==='hard'?'bad':'mid')+'">'+(r.ok?'✓ ':'✗ ')+esc(r.c.label)+(r.detail?' <span style="color:var(--hs-muted)">('+esc(r.detail)+')</span>':'')+'</li>').join('')+'</ul></details>'}
-  h+='<p style="margin-top:22px"><button class="btn" id="again">↻ Inne układy</button> <button class="btn" id="restart">Zmień założenia</button></p>';
+  h+='<p style="margin-top:22px"><button class="btn" id="again">↻ Inne układy</button> <button class="btn" id="restart">Zmień założenia</button> <button class="btn" id="specDl">Pobierz plik założeń</button></p>';
   M.innerHTML=h;bind()}
 function usable(p){const f0=p.state.ground||[],defs=f=>Object.fromEntries((p.definitionSnapshot.floors[f]?.rooms||[]).map(r=>[r.id,r]));let n=0;
   for(const f of P.floors){const d=defs(f);for(const v of p.state[f]||[])if(v&&d[v]?.kind!=='exteriorVoid'&&!['pustka','schody','garaz'].includes(v))n++}return n*p.grid.cellMeters**2}
@@ -154,14 +160,16 @@ function bind(){const M=$('main');
   M.querySelectorAll('[data-seg]').forEach(el=>el.onclick=()=>set(el.dataset.seg,el.dataset.v));
   M.querySelectorAll('[data-st]').forEach(el=>el.onclick=()=>{const k=el.dataset.st,v=Math.max(+el.dataset.min,Math.min(+el.dataset.max,(+A()[k]||0)+(+el.dataset.d)*((k==='salonMin'||k==='masterMin')?(A()[k]?2:(+el.dataset.d>0?(k==='salonMin'?30:14):0)):1)));set(k,v)});
   M.querySelectorAll('[data-tog]').forEach(el=>el.onclick=()=>{const k=el.dataset.tog,cur=new Set(A()[k]||[]);cur.has(el.dataset.v)?cur.delete(el.dataset.v):cur.add(el.dataset.v);set(k,[...cur])});
-  M.querySelectorAll('[data-area]').forEach(el=>el.onclick=()=>{const [lo,hi]=el.dataset.area.split(',').map(Number);S.answers.areaMin=lo;S.answers.areaMax=hi;persist();draw();setTimeout(next,260)});
+  M.querySelectorAll('[data-area]').forEach(el=>el.onclick=()=>{const [lo,hi]=el.dataset.area.split(',').map(Number);S.answers.areaMin=lo;S.answers.areaMax=hi;CF=WZ.configure(S.answers);persist();draw();setTimeout(next,260)});
   M.querySelectorAll('[data-more]').forEach(el=>el.ontoggle=()=>{el.open?OPEN.add(el.dataset.more):OPEN.delete(el.dataset.more)});
   M.querySelectorAll('[data-var]').forEach(el=>el.onclick=()=>{sel=+el.dataset.var;draw();setTimeout(()=>document.querySelector('.big')?.scrollIntoView({behavior:'smooth',block:'start'}),50)});
+  if($('specDl'))$('specDl').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(A(),null,1)],{type:'application/json'}));a.download='zalozenia-domu.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)};
+  if($('specUp'))$('specUp').onclick=()=>{const i=document.createElement('input');i.type='file';i.accept='.json,application/json';i.onchange=async()=>{try{S.answers=WZ.read(JSON.parse(await i.files[0].text()));CF=WZ.configure(S.answers);S.i=0;persist();draw()}catch(e){alert(e.message)}};i.click()};
   if($('again'))$('again').onclick=()=>generate();if($('restart'))$('restart').onclick=()=>{S.i=0;vars=[];sel=-1;persist();draw()}}
 function next(){if(S.i<NS-1){S.i++;persist();draw();window.scrollTo(0,0)}else if(S.i===NS-1){S.i=NS;persist();generate()}else if(sel>=0)save();else generate()}
 $('next').onclick=next;$('back').onclick=()=>{if(S.i>=NS){S.i=NS-1;vars=[];sel=-1}else S.i=Math.max(0,S.i-1);persist();draw();window.scrollTo(0,0)};
 // ---------- projektowanie: kilka przebiegów, najlepsze 3 różne
-async function generate(){if(busy)return;busy=true;vars=[];sel=-1;draw();await new Promise(r=>setTimeout(r,40));P=G.program(S.answers);
+async function generate(){if(busy)return;busy=true;vars=[];sel=-1;draw();await new Promise(r=>setTimeout(r,40));P=G.program(A());
   const all=[],RUNS=3,GENS=40;
   for(let k=0;k<RUNS;k++){const run=G.createRun(P,{pop:60});for(let i=0;i<GENS;i++){run.step();if(i%8===7){const el=$('live');if(el&&run.best?.lay){const p=G.toProject(P,run.best.lay,'',P.conditions);el.innerHTML=planSVG(p,'ground',{mini:true,px:7})}
       const t=$('gt');if(t)t.textContent='Układ '+(k+1)+' z '+RUNS+' · najlepsza ocena '+fmt(run.best.ev.score)+' / 10';await new Promise(r=>setTimeout(r,0))}}

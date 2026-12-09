@@ -4560,5 +4560,15 @@ window.HOUSER_I18N_EN={"Pomieszczenia bez okna":"Rooms without a window",
 "Dla zaawansowanych: jak wariant spełnia zasady":"Advanced: how this variant meets the rules",
 "↻ Inne układy":"↻ Other layouts",
 "Zmień założenia":"Change the assumptions",
-"Nazwa domu:":"House name:"
+"Nazwa domu:":"House name:",
+"kształt L – tylko dom parterowy":"L shape – single-storey houses only",
+"poddasze potrzebuje dachu skośnego":"an attic needs a pitched roof",
+"przeszklony szczyt potrzebuje dachu dwuspadowego":"a glazed gable needs a gable roof",
+"dach płaski – skrzydło też płaskie":"flat roof – the wing is flat too",
+"w domu parterowym":"in a single-storey house",
+"osobna jadalnia – kuchnia otwarta na jadalnię":"separate dining room – kitchen open to the dining room",
+"antresola – salon z dużym przeszkleniem":"gallery – living room with large glazing",
+"Pobierz plik założeń":"Download the house brief",
+"Wczytaj plik założeń":"Load a house brief",
+"To nie jest plik założeń domu.":"This is not a house brief file."
 };

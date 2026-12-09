@@ -367,6 +367,14 @@ const base=JSON.parse(fs.readFileSync(path.join(ROOT,'examples','uklad-domu-v7.j
   const V=Object.values(p.openingVariants.ground).map(v=>v.variant);ok(V.includes('gable')&&V.includes('balcony')&&V.includes('garage'),'kreator: okna wg stylu (szczyt, wąskie pionowe, brama)');
   ok(W.HouserComplete.check(p).missing===0,'kreator: dom kompletny – wszystkie decyzje podjęte');
   ok(p.definitionSnapshot.conditions.every(c=>GN.KNOWN.has(c.type))&&p.definitionSnapshot.conditions.some(c=>c.type==='openingBetween'&&c.b==='kuchnia'),'kreator: reguły w projekcie w formacie modułu Warunki');}
+ // silnik kreatora: zależności między opcjami (pokazuje / chowa / blokuje / wymusza) -> spójny plik założeń dla generatora
+ {const WZ=W.HouserWizard,c=WZ.configure({storeys:'attic',shape:'L',roofStyle:'flat',extras:['pantry','mezz'],rules:['ensuite','pantryKitchen','dressMaster','diningSalon','garageUtility'],garage:'0',kitchen:'closed',winStyle:'sparse'}),s=c.spec;
+  ok(s.kind==='houser-house-spec'&&s.shape!=='L'&&s.roofStyle!=='flat'&&c.disabled.has('shape:L')&&c.disabled.has('roofStyle:flat'),'kreator: L i dach płaski zablokowane dla domu z poddaszem');
+  ok(!s.rules.includes('ensuite')&&!s.rules.includes('dressMaster')&&!s.rules.includes('garageUtility')&&s.rules.includes('pantryKitchen'),'kreator: zasady bez swojego pomieszczenia (garderoba, garaż) ukryte i nieliczone');
+  ok(s.kitchen==='open'&&c.forced.has('kitchen')&&s.winStyle!=='sparse','kreator: wymuszenia (osobna jadalnia → kuchnia otwarta; antresola → przeszklenie)');
+  const f=WZ.configure({storeys:'1',roofStyle:'flat',winStyle:'barn'});ok(f.spec.winStyle!=='barn'&&f.spec.wingRoof==='flat'&&f.hidden.has('wingRoof'),'kreator: dach płaski blokuje przeszklony szczyt i wymusza płaskie skrzydło');
+  const again=WZ.configure(WZ.read(JSON.parse(JSON.stringify(s)))).spec;ok(JSON.stringify(again)===JSON.stringify(s),'kreator: plik założeń wczytany ponownie daje to samo');
+  ok(GN.program(s).rooms.some(r=>r.id==='jadalnia'),'kreator: generator robi dom z pliku założeń');}
  const P=GN.program({storeys:'attic'}),Z=GN.run(P,{seed:3,pop:20,gens:4}),f=GN.run(P,{seed:3,pop:20,gens:4,conditions:P.conditions.map(c=>c.type==='hallShare'?{...c,enabled:false}:c)});ok(f.best.ev.res.every(r=>r.c.type!=='hallShare'),'generator: wyłączony warunek nie jest liczony');}
 
 // ---------- składnia: każdy skrypt strony (pliki .js i <script> w .html) musi się dać sparsować
