@@ -513,7 +513,7 @@ function renderCur(){const rec=HouserStore.load(),el=$('curProj');if(!el)return;
 const esc=t=>String(t??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 let SAMPLES=[];
 async function renderGallery(){const el=$('gallery');if(!el)return;
-  if(!SAMPLES.length){try{const man=await (await fetch('examples/index.json')).json();SAMPLES=await Promise.all(man.map(async m=>({...m,project:await (await fetch('examples/'+m.file)).json()})))}catch(e){el.innerHTML='<div class="empty2">Nie udało się wczytać przykładów.</div>';return}}
+  if(!SAMPLES.length){try{const man=await (await fetch('examples/index.json',{cache:'no-cache'})).json();SAMPLES=await Promise.all(man.map(async m=>({...m,project:await (await fetch('examples/'+m.file,{cache:'no-cache'})).json()})))}catch(e){el.innerHTML='<div class="empty2">Nie udało się wczytać przykładów.</div>';return}}
   const cur=HouserStore.load()?.project?.definitionFingerprint;
   el.innerHTML=SAMPLES.map((m,i)=>'<button class="hcard'+(cur&&cur===m.project.definitionFingerprint?' loaded':'')+'" data-i="'+i+'"><div class="thumb">'+planSvg(m.project)+'</div><h3>'+esc(m.name)+'</h3><div>'+chips(stats(m.project))+'</div><p>'+esc(m.desc)+'</p><span class="go">'+(cur&&cur===m.project.definitionFingerprint?'✓ wczytany – kliknij, żeby wczytać od nowa':'Wczytaj ten dom →')+'</span></button>').join('');
   el.querySelectorAll('.hcard').forEach(b=>b.onclick=async()=>{const m=SAMPLES[+b.dataset.i];if(await openSample(m.file,m.project))renderHome()});
@@ -596,14 +596,15 @@ async function openLocal(id){if(!(await confirmReplace()))return;const r=await H
 // gotowy dom: jeśli masz już jego kopię (w tej przeglądarce), zapytaj – otworzyć ją czy zacząć od nowa (bez tego każde kliknięcie robiło nowy projekt)
 async function openSample(file,sample){if(!(await confirmReplace()))return false;
   try{let own=null;const name=projName(sample),cur=HouserStore.load()?.project;
-    if(cur&&(cur.fromSample===file||(!cur.fromSample&&projName(cur)===name&&JSON.stringify(cur.state)===JSON.stringify(sample.state)))){toast('Ten dom jest już otwarty.');return true}
+    const curPreview=!!cur&&cur.fromSample===file&&!!cur.readOnly; // otwarty podgląd wzoru – wczytujemy go na nowo z pliku (wzór mógł się zmienić)
+    if(cur&&!curPreview&&(cur.fromSample===file||(!cur.fromSample&&projName(cur)===name&&JSON.stringify(cur.state)===JSON.stringify(sample.state)))){toast('Ten dom jest już otwarty.');return true}
     try{for(const m of await HouserLibrary.list()){if(own)break;const r=await HouserLibrary.get(m.id);const p=r?.project;if(p&&(p.fromSample===file||(!p.fromSample&&projName(p)===name&&JSON.stringify(p.state)===JSON.stringify(sample.state))))own=r}}catch(e){console.warn('Szukanie kopii pominięte:',e)} // baza w przeglądarce nie odpowiada (Safari) – i tak otwieramy podgląd
     if(own&&own.project.projectId===HouserStore.load()?.project?.projectId){toast('Ten dom jest już otwarty.');return true}
     if(own&&confirm('Masz już swoją kopię domu „'+projName(own.project)+'” (zmiana '+fmtTime(own.updatedAt)+').\n\nOK – otwórz swoją kopię\nAnuluj – obejrzyj wzór (podgląd)')){await openProject(own.project,'library');refreshViews();return true}
     const p=JSON.parse(JSON.stringify(sample));p.fromSample=file;p.readOnly={src:'base',owner:'Houser'};await openProject(p,'preview');refreshViews();return true}
   catch(err){alert('Nie udało się wczytać: '+err.message);return false}}
 // otwieranie domu z modułów (np. Ranking domów): gotowy dom (plik z examples/), z tej przeglądarki albo z chmury
-window.HouserOpen={async sample(file){let p;try{p=await (await fetch('examples/'+file)).json()}catch(e){alert('Nie udało się otworzyć domu: '+e.message);return false}return openSample(file,p)},
+window.HouserOpen={async sample(file){let p;try{p=await (await fetch('examples/'+file,{cache:'no-cache'})).json()}catch(e){alert('Nie udało się otworzyć domu: '+e.message);return false}return openSample(file,p)},
   local:id=>openLocal(id).then(()=>true),cloud:id=>openCloud(id).then(()=>true)};
 // ---------- projekty w tej przeglądarce: bieżący zapisuje się sam po każdej zmianie
 let libTimer=null;
@@ -725,7 +726,7 @@ function goToHouse(id){const p=HouserStore.load()?.project;if(!p||(id&&p.project
   const last=MODULES.find(m=>m.id===lsGet(LAST_MOD)),to=notMine?'zewnatrz-3d':(last?.id||'projektowanie');if(MODULES.some(m=>m.id===to))location.hash=to;try{scrollTo(0,0)}catch(_){}}
 const sampleCover=p=>p?.fromSample&&p.readOnly?.src==='base'?'examples/covers/'+p.fromSample.replace(/\.json$/,'.jpg'):null;
 const coverOf=p=>sampleCover(p)?Promise.resolve(sampleCover(p)):p?.projectId?curCover(p.projectId):Promise.resolve(null);
-async function loadSamples(){if(!SAMPLES.length){const man=await (await fetch('examples/index.json')).json();SAMPLES=await Promise.all(man.map(async m=>({...m,project:await (await fetch('examples/'+m.file)).json()})))}return SAMPLES}
+async function loadSamples(){if(!SAMPLES.length){const man=await (await fetch('examples/index.json',{cache:'no-cache'})).json();SAMPLES=await Promise.all(man.map(async m=>({...m,project:await (await fetch('examples/'+m.file,{cache:'no-cache'})).json()})))}return SAMPLES}
 // Twoja kopia domu z bazy (otwarta wcześniej jako wzór albo zaimportowana): ta sama nazwa albo fromSample – jej zdjęcia z Galerii pokazujemy przy domu z bazy
 async function ownCopies(){const out=[];if(isGuest())return out; // gość nie ma swoich domów
   for(const m of localList){let fs=null;try{fs=(await HouserLibrary.get(m.id))?.project?.fromSample||null}catch(_){}out.push({id:m.id,name:m.name,fromSample:fs,updatedAt:m.updatedAt,cloud:false})}
@@ -818,7 +819,7 @@ HouserStore.subscribe(renderBar);HouserStore.subscribe(()=>{if(onHome())renderHo
 show(location.hash.slice(1)||'projekty');
 // link do domu: ?dom=<id> – otwiera dom od razu (cudzy w podglądzie); dom autora „Houser” ma stałe id zapisane w pliku
 (async()=>{const q=new URLSearchParams(location.search),d=q.get('dom');if(!d)return;try{
-  let base=null;try{base=(await (await fetch('examples/index.json')).json()).find(m=>m.id===d)||null}catch(_){}
+  let base=null;try{base=(await (await fetch('examples/index.json',{cache:'no-cache'})).json()).find(m=>m.id===d)||null}catch(_){}
   {const c=HouserStore.load()?.project;if(c&&(c.projectId===d||c.readOnly?.pid===d||c.sharedEdit?.pid===d)){syncUrl();return}} // ten dom jest już otwarty (np. odświeżenie strony)
   if(base){if(HouserCloud.enabled){try{await HouserCloud.init();if(await HouserCloud.fetchProject(d).then(()=>true,()=>false)){await openCloud(d,true);return}}catch(_){}}await HouserOpen.sample(base.file);return}
   try{await HouserCloud.init()}catch(_){}try{const c=HouserStore.load()?.project;if(c&&HouserCloud.status().pid===d){toast('Ten dom jest już otwarty.');return}}catch(_){}

@@ -24,12 +24,11 @@ jobs:
           node-version: 20
       - name: Testy obliczeń
         run: node tests/run.js
-  deploy:
+  # paczka strony i wdrożenie w osobnych zadaniach (jak w szablonie GitHuba) –
+  # w jednym zadaniu deploy-pages czasem nie widzi świeżo wysłanej paczki ("Found 0 artifact(s)")
+  build:
     needs: test
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
       - name: Przygotuj pliki strony
@@ -41,5 +40,12 @@ jobs:
       - uses: actions/upload-pages-artifact@v3
         with:
           path: _site
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
       - id: deployment
         uses: actions/deploy-pages@v4

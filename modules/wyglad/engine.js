@@ -13,7 +13,7 @@
     // otwory na elewacjach: t – położenie wzdłuż ściany [m], y0..y1 – wysokość od terenu [m]
     const F={};for(const s of ['top','right','bottom','left'])F[s]={side:s,fac:sm[s],len:(s==='top'||s==='bottom'?q.W:q.H)*c,gable:!eaveSide(s),wins:[]};
     for(const r of q.runs){if(!r.ext||r.info.shape==='roof')continue;const s=r.o==='h'?(r.ra?'bottom':'top'):(r.ra?'right':'left'),base=r.f===q.lo?0:G.groundHeight,sill=+r.info.sill||0,h=+r.info.height||1.2;
-      F[s].wins.push({f:r.f,base:r.base,t0:r.from*c,t1:(r.to+1)*c,tc:(r.from+r.to+1)*c/2,w:r.w,y0:base+sill,y1:base+sill+h,top:sill+h,sloped:r.info.shape==='sloped',name:r.info.name})}
+      F[s].wins.push({f:r.f,base:r.base,t0:r.from*c,t1:(r.to+1)*c,tc:(r.from+r.to+1)*c/2,w:r.w,y0:base+sill,y1:base+sill+h,top:sill+h,sloped:r.info.shape==='sloped'||r.info.shape==='gable',name:r.info.name})} // przeszklenie szczytu sięga pod dach – nie trzyma linii nadproży
     const facades=Object.values(F).filter(f=>f.len>0).sort((a,b)=>ORD.indexOf(a.fac)-ORD.indexOf(b.fac));
     for(const f of facades){const notes=[],sc=[];const P=n=>'Elewacja '+PL[f.fac];
       const glass=f.wins.filter(w=>w.base!=='door');
