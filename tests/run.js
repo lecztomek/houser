@@ -425,6 +425,9 @@ const base=JSON.parse(fs.readFileSync(path.join(ROOT,'examples','uklad-domu-v7.j
   ok(!FL.prepare(p0,'ground').ok&&/pustych/.test(FL.prepare(p0,'ground').msg),'dokończ układ: bez pustych kratek – komunikat');
   PENDING.push(FL.search(p,'ground',{timeMs:3000,seed:3}).then(r=>{const x=r.results[0],st=p.state.ground;
    ok(r.ok&&r.results.length>=2&&x&&st.every((v,i)=>!v||x.state[i]===v)&&x.state.every(Boolean),'dokończ układ: namalowane kratki bez zmian, puste wypełnione ('+r.evals+' układów)');
+   const Wd=p.grid.width,Hd=p.grid.height,run=(i,dx,dy)=>{let c=1;const v=x.state[i],X0=i%Wd,Y0=(i/Wd)|0;for(const sg of [1,-1])for(let t=1;t<4;t++){const xx=X0+dx*sg*t,yy=Y0+dy*sg*t;if(xx<0||yy<0||xx>=Wd||yy>=Hd||x.state[yy*Wd+xx]!==v)break;c++}return c};
+   const miss=new Set(pr.missing.map(m=>m.id)),cells=x.state.map((v,i)=>i).filter(i=>miss.has(x.state[i])),thin=cells.filter(i=>run(i,1,0)<4||run(i,0,1)<4);
+   ok(thin.length<=cells.length*.02,'dokończ układ: bez wąskich odnóży (< 0,9 m): '+thin.length+' z '+cells.length+' kratek');
    ok(pr.missing.every(m=>x.state.includes(m.id))&&x.hardN>10&&x.hardN-x.fails>=x.hardN*.7,'dokończ układ: każde brakujące pomieszczenie na rzucie, warunki projektu '+(x.hardN-x.fails)+'/'+x.hardN)}).catch(e=>ok(false,'dokończ układ: '+e.message)))}
  // „Dokończ układ” na piętrze: tylko nad wnętrzem parteru, wejście od schodów, skosy poddasza nie liczą się do metrażu
  {const FL=W.HouserFill,p0=W.HouserGrid.normalize(JSON.parse(require('fs').readFileSync(require('path').join(__dirname,'..','examples','dom-z-poddaszem.json'),'utf8')));

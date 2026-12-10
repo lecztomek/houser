@@ -117,6 +117,12 @@
       if(to<0)continue;for(const i of comp)A[i]=to;cnt[to]+=comp.length}
     // co zostało bez sąsiada (np. wyspa) – do najbliższego pokoju
     for(let i=0;i<A.length;i++)if(A[i]===-1){let b=-1;nb4(i,j=>{if(b<0&&A[j]>=0&&A[j]<n)b=A[j]});if(b>=0){A[i]=b;cnt[b]++}}
+    // 3b) bez wąskich odnóży: kratka nowego pokoju (albo holu), w której pokój ma mniej niż 0,9 m w którymkolwiek kierunku, przechodzi do sąsiedniego nowego pokoju
+    {const need=Math.max(2,Math.round(.9/X.CM));const runK=(i,k,dx,dy)=>{let c=1;const x=i%W,y=(i/W)|0;for(const sg of [1,-1])for(let t=1;t<need;t++){const xx=x+dx*sg*t,yy=y+dy*sg*t;if(xx<0||yy<0||xx>=W||yy>=H||A[yy*W+xx]!==k)break;c++}return c};
+      for(let pass=0;pass<8;pass++){const ch=[];for(let i=0;i<A.length;i++){const k=A[i];if(k<0||k>=n)continue;if(runK(i,k,1,0)>=need&&runK(i,k,0,1)>=need)continue;
+          const x=i%W,c2={};for(const j of [i-W,i+W,x>0?i-1:-1,x<W-1?i+1:-1]){if(j<0||j>=A.length)continue;const o=A[j];if(o>=0&&o<n&&o!==k)c2[o]=(c2[o]||0)+1}
+          let b=-1,bv=0;for(const o in c2)if(c2[o]>bv||(c2[o]===bv&&+o===hallK)){bv=c2[o];b=+o}if(b>=0&&cnt[k]>1)ch.push([i,k,b])}
+        if(!ch.length)break;for(const [i,k,b] of ch)if(A[i]===k){A[i]=b;cnt[k]--;cnt[b]++}}}
     // 4) wygładzanie: kratka nowego pokoju, która ma 3–4 sąsiadów z jednego innego nowego pokoju, przechodzi do niego (bez ząbków); kilka przejść
     for(let pass=0;pass<4;pass++){let moved=0;for(let i=0;i<A.length;i++){const k=A[i];if(k<0||k>=n)continue;const x=i%W,cnt2={};let same=0;
       for(const j of [i-W,i+W,x>0?i-1:-1,x<W-1?i+1:-1]){if(j<0||j>=A.length)continue;const o=A[j];if(o===k)same++;else if(o>=0&&o<n)cnt2[o]=(cnt2[o]||0)+1}
@@ -145,14 +151,14 @@
     let wallN=0,extN=0;for(const v of sh.values())wallN+=v*2;for(const e of ext)extN+=e.any;const wall=wallN/2*X.CM;
     const wallMin=Math.max(1,(area.reduce((s,a)=>s+(a?4*Math.sqrt(a):0),0)-extN)/2*X.CM);
     return {area,ext,sh,bb,corners,jog,wall,wallMin}}
-  // najwęższe miejsce pokoju (w kratkach): dla każdej kratki dłuższy z dwóch przekrojów, potem minimum
+  // najwęższe miejsce pokoju (w kratkach): dla każdej kratki krótszy z dwóch przekrojów (pas 0,5 m to 0,5 m, nawet gdy długi), potem minimum
   function width(X,A,k,bb){const {W,H}=X,b=bb[k];let mn=1e9;
     for(let y=b[1];y<=b[3];y++)for(let x=b[0];x<=b[2];x++){const i=y*W+x;if(A[i]!==k)continue;let h=1,v=1;
       for(let s=x+1;s<W&&A[y*W+s]===k;s++)h++;
       for(let s=x-1;s>=0&&A[y*W+s]===k;s--)h++;
       for(let s=y+1;s<H&&A[s*W+x]===k;s++)v++;
       for(let s=y-1;s>=0&&A[s*W+x]===k;s--)v++;
-      const m=Math.max(h,v);if(m<mn)mn=m;if(mn<=1)return mn}
+      const m=Math.min(h,v);if(m<mn)mn=m;if(mn<=1)return mn}
     return mn===1e9?0:mn}
   function score(X,A,full){condsOf(X);const {nMiss,types,ids,missing,code}=X,n=ids.length,K=X.CM,M=measure(X,A),{area,ext,sh,bb}=M;
     const shared=(a,b)=>a<0||b<0?0:(sh.get(a<b?a*512+b:b*512+a)||0)*K,C=id=>code.has(id)?code.get(id):-1;
