@@ -85,6 +85,7 @@ details.ms label{display:flex;gap:6px;align-items:center;font-size:12px;white-sp
 <div class="top">
   <div class="topRow">
     <div><h1 class="hs-title">Warunki</h1></div>
+    <div id="viewSw" style="display:inline-flex;gap:4px" hidden></div>
     <div class="grow"></div>
     <label class="btn primary">Wczytaj definicję lub projekt<input id="file" type="file" accept="application/json,.json" hidden></label>
     <button id="exportDef" class="btn" disabled>Eksportuj definicję</button>
@@ -109,6 +110,7 @@ details.ms label{display:flex;gap:6px;align-items:center;font-size:12px;white-sp
 <script src="../../shared/grid.js"></script>
 <script src="../../shared/walls.js"></script>
 <script src="../../shared/project-store.js"></script>
+<script src="simple.js"></script>
 <script>
 const $=id=>document.getElementById(id), D=HouserDefinition;
 let project=null, source='', results=[], open=new Set(), firstRender=true, focusIndex=null;
@@ -122,13 +124,13 @@ function commit(i,fn,rerender=true){const c=JSON.parse(JSON.stringify(conds()[i]
 
 // ---------- podsumowanie
 function renderSummary(){
-  $('exportDef').disabled=!project;$('toolbar').hidden=!project;
+  $('exportDef').disabled=!project;$('toolbar').hidden=!project||(!!window.HouserWarunkiSimple&&HouserWarunkiSimple.view()==='simple');
   if(!project){$('summary').innerHTML='';$('status').innerHTML='Brak projektu. Najpierw ustaw pomieszczenia w module <b>Pomieszczenia</b> albo wczytaj definicję.';return}
   const act=conds().map((c,i)=>[c,results[i]]).filter(([c,r])=>r),bad=sv=>act.filter(([c,r])=>!r.ok&&c.severity===sv).length,ok=act.filter(([,r])=>r.ok).length,pct=act.length?Math.round(ok/act.length*100):0;
   const tile=(cls,n,l,sub)=>'<div class="tile '+cls+(n?'':' zero')+'" data-f="'+cls+'"><span class="n">'+n+'</span><span class="l">'+l+'<small>'+sub+'</small></span></div>';
   $('summary').innerHTML=tile('hard',bad('hard'),'✗ Twarde błędy','układ wymaga poprawy')+tile('medium',bad('medium'),'✗ Ważne','warto poprawić')+tile('soft',bad('soft'),'✗ Miękkie','drobne odchylenia')+
     '<div class="tile ok" data-f="ok"><div style="display:flex;align-items:center;gap:12px"><span class="n">'+ok+'<span style="font-size:18px;font-weight:700"> / '+act.length+'</span></span><span class="l">✓ Spełnione<small>'+pct+'% aktywnych warunków</small></span></div><div class="bar"><i style="width:'+pct+'%"></i></div></div>';
-  for(const t of $('summary').querySelectorAll('.tile'))t.onclick=()=>{const f=t.dataset.f;$('fState').value=f==='ok'?'ok':'bad';$('fSev').value=f==='ok'?'':f;renderTable()};
+  for(const t of $('summary').querySelectorAll('.tile'))t.onclick=()=>{const f=t.dataset.f;$('fState').value=f==='ok'?'ok':'bad';$('fSev').value=f==='ok'?'':f;if(window.HouserWarunkiSimple&&HouserWarunkiSimple.view()==='simple')HouserWarunkiSimple.setView('table');else renderTable()};
   const painted=Object.values(project.state||{}).some(s=>Array.isArray(s)&&(Array.isArray(s[0])?s.flat():s).some(Boolean));
   $('status').innerHTML='<b>'+(source==='plik'?'Wczytany plik':'Bieżący projekt')+'</b> – '+conds().length+' warunków. '+(painted?'Status liczony na bieżąco z rzutu z modułu Układ pomieszczeń.':'Rzut jest jeszcze pusty – większość warunków będzie niespełniona, dopóki nie narysujesz układu.');
 }
@@ -218,7 +220,9 @@ $('newType').innerHTML=Object.entries(D.CONDITION_TYPE_NAMES).map(([v,l])=>'<opt
 $('addCond').onclick=()=>{if(!project)return;const c=D.defaultCondition($('newType').value,def());conds().push(c);focusIndex=conds().length-1;open.add(c.group);evaluate();renderAll();save()};
 
 function esc(s){return String(s).replace(/[&<>"]/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[ch]))}
-function renderAll(){renderSummary();renderFilters();renderTable()}
+function renderAll(){renderSummary();const SV=window.HouserWarunkiSimple,simple=!!SV&&SV.view()==='simple';$('toolbar').hidden=!project||simple;
+  const vs=$('viewSw');if(vs){vs.hidden=!project||!SV;vs.innerHTML='<button class="btn'+(simple?' primary':'')+'" data-view="simple">Prosty widok</button><button class="btn'+(simple?'':' primary')+'" data-view="table">Widok zaawansowany</button>';vs.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>SV.setView(b.dataset.view))}
+  if(simple)SV.render();else{renderFilters();renderTable()}}
 $('exportDef').onclick=()=>{if(!project)return;const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(def(),null,2)],{type:'application/json'}));a.download='dom-definicja.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)};
 $('file').addEventListener('change',async e=>{const f=e.target.files?.[0];if(!f)return;try{const o=JSON.parse(await f.text());let p;if(o.definitionSnapshot)p=o;else if(D.isDefinition(o))p=D.projectFromDefinition(o);else throw new Error('to nie jest definicja ani projekt domu');firstRender=true;setProject(p,'plik');save()}catch(err){alert('Nie udało się wczytać pliku: '+err.message)}e.target.value=''});
 
