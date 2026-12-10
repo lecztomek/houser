@@ -214,7 +214,12 @@
     for(let k=0;k<nMiss;k++){if(!area[k]||!start.length)continue;const via=FROM[types[k]]||[];
       const okFrom=!via.length||all.some(o=>o!==k&&via.includes(NT[o])&&nsh(k,o)>=.8&&seen.has(o));
       if(!seen.has(k)||!okFrom){pen+=8;notes.push(missing[k].name+': brak dojścia')}}
-    for(let v=n;v<NN;v++)if(start.length&&!seen.has(v)){pen+=10;notes.push('druga część holu bez połączenia z wejściem')}
+    // hol z dwóch części to wciąż jeden hol: zasada „hol – wiatrołap / schody” dotyczy każdej części
+    const entryRule=X._conds.filter(c=>['openingBetween','adjacent','sharedEdgeMin'].includes(c.type)&&[c.a,c.b].some(id=>C(id)>=0&&types[C(id)]==='hol')&&[c.a,c.b].some(id=>C(id)>=0&&['wiatrolap','schody'].includes(types[C(id)])));
+    const extra=all.filter(v=>v>=n);
+    if(extra.length){if(entryRule.length){for(const c of entryRule){const e=C(['wiatrolap','schody'].includes(types[C(c.a)])?c.a:c.b),need=c.type==='adjacent'?.01:+(c.meters||.8);
+        for(const v of [C(types[C(c.a)]==='hol'?c.a:c.b),...extra])if(nsh(v,e)+1e-9<need){pen+=10;notes.push('każda część holu ma dotykać: '+(e>=0?X.missing[e]?.name||ids[e]:'wejście'))}}}
+      else for(const v of extra)if(start.length&&!seen.has(v)){pen+=10;notes.push('druga część holu bez połączenia z wejściem')}}
     part('Dojście');
     for(let k=0;k<nMiss;k++)if(types[k]==='hol'&&ext[k].any*K>3){pen+=Math.min(6,(ext[k].any*K-3)*.4);notes.push(missing[k].name+': zabiera ścianę zewnętrzną')}
     part('Hol');
