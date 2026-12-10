@@ -31,13 +31,14 @@
 
   // ---------- 1. wielkości
   function sizeCards(f){return '<div class="cards">'+roomsOf(f).map(r=>{
-      const iMin=findIdx(c=>c.type==='minArea'&&c.floor===f&&c.room===r.id&&c.severity==='hard'),iT=findIdx(c=>c.type==='minArea'&&c.floor===f&&c.room===r.id&&c.severity!=='hard'),iW=findIdx(c=>c.type==='minRoomWidth'&&c.floor===f&&c.room===r.id),iMax=findIdx(c=>c.type==='maxArea'&&c.floor===f&&c.room===r.id);
+      const iMin=findIdx(c=>c.type==='minArea'&&c.floor===f&&c.room===r.id&&c.severity==='hard'),iT=findIdx(c=>c.type==='minArea'&&c.floor===f&&c.room===r.id&&c.severity!=='hard'),iW=findIdx(c=>c.type==='minRoomWidth'&&c.floor===f&&c.room===r.id),iMax=findIdx(c=>c.type==='maxArea'&&c.floor===f&&c.room===r.id),iP=findIdx(c=>c.type==='maxParts'&&c.floor===f&&c.room===r.id);
       const v=i=>i.length?conds()[i[0]]:null,st=(key,val,unit,stp)=>'<span class="step"><button data-sz="'+key+'|'+r.id+'" data-d="-'+stp+'">−</button><span class="v">'+(val==null?'—':fmt(val,unit==='m'?2:1)+' '+unit)+'</span><button data-sz="'+key+'|'+r.id+'" data-d="'+stp+'">+</button></span>';
       return '<div class="card"><div class="nm"><span class="sw" style="background:'+esc(r.color||'#ccc')+'"></span>'+esc(r.name)+'<span class="now">'+(areaNow(f,r.id)?fmt(areaNow(f,r.id))+' m²':'nie ma na rzucie')+'</span>'+stat([...iMin,...iT,...iW,...iMax])+'</div>'+
         '<div class="ln"><span class="k">minimum</span>'+st('min',v(iMin)?.value,'m²',.5)+'</div>'+
         '<div class="ln"><span class="k">docelowo</span>'+st('tgt',v(iT)?.value,'m²',.5)+'</div>'+
         '<div class="ln"><span class="k">najwyżej</span>'+st('max',v(iMax)?.value,'m²',.5)+'</div>'+
-        '<div class="ln"><span class="k">szerokość min.</span>'+st('w',v(iW)?.meters,'m',.1)+'</div></div>'}).join('')+'</div>'}
+        '<div class="ln"><span class="k">szerokość min.</span>'+st('w',v(iW)?.meters,'m',.1)+'</div>'+
+        '<div class="ln"><span class="k">części (osobne prostokąty)</span><span class="seg">'+[1,2,3].map(nP=>'<button data-parts="'+r.id+'|'+nP+'" class="'+((v(iP)?.value||1)===nP?'on':'')+'">'+nP+'</button>').join('')+'</span></div></div>'}).join('')+'</div>'}
   function sizeClick(f,key,id,d){const map={min:[c=>c.type==='minArea'&&c.severity==='hard','minArea','value','hard'],tgt:[c=>c.type==='minArea'&&c.severity!=='hard','minArea','value','medium'],max:[c=>c.type==='maxArea','maxArea','value','hard'],w:[c=>c.type==='minRoomWidth','minRoomWidth','meters','hard']}[key];
     change(cs=>{const i=cs.findIndex(c=>c.floor===f&&c.room===id&&map[0](c));const now=areaNow(f,id);
       if(i<0){if(d<0)return;const base=key==='w'?2.4:Math.max(1,Math.round((now||(key==='max'?20:6))*2)/2);cs.push(mk(map[1],{floor:f,room:id,[map[2]]:base,severity:map[3],group:key==='w'?'Szerokości':'Powierzchnie'}));return}
@@ -73,7 +74,7 @@
 
   function renderSimple(){ensureCss();const main=$('main');if(!project){main.innerHTML='<div class="empty">Wczytaj definicję albo zacznij w module Pomieszczenia.</div>';return}
     const fls=D.floors(def()).filter(f=>roomsOf(f).length);if(!fls.includes(fl))fl=fls[0];const f=fl;
-    const shown=new Set();for(const t of ['minArea','maxArea','minRoomWidth','edge','reachableRooms',...PAIR])conds().forEach((c,i)=>{if(c.type===t)shown.add(i)});conds().forEach((c,i)=>{if(c.type==='exteriorOpening'&&(c.edge||'any')==='any'&&(c.types||[]).includes('window'))shown.add(i)});
+    const shown=new Set();for(const t of ['minArea','maxArea','minRoomWidth','edge','reachableRooms','maxParts',...PAIR])conds().forEach((c,i)=>{if(c.type===t)shown.add(i)});conds().forEach((c,i)=>{if(c.type==='exteriorOpening'&&(c.edge||'any')==='any'&&(c.types||[]).includes('window'))shown.add(i)});
     const rest=conds().length-shown.size;
     main.innerHTML='<div class="sv"><div class="tabs">'+fls.map(x=>'<button class="tab'+(x===f?' on':'')+'" data-fl="'+x+'">'+esc(D.floorDef(def(),x).name||x)+'</button>').join('')+'</div>'+
       '<h2>Wielkość pomieszczeń</h2><p class="sub">„Minimum” to twarda granica, „docelowo” – metraż, do którego układ ma dążyć. Kliknij +, żeby ustawić; zejście do zera usuwa zasadę.</p>'+sizeCards(f)+
@@ -83,6 +84,7 @@
       '<div class="more">Pozostałe warunki: <b>'+rest+'</b> (np. otwory od konkretnej strony, nakładanie się pięter, spójność). Wszystkie warunki z priorytetami zobaczysz w widoku zaawansowanym. <button class="tab" id="svAdv" style="margin-left:6px">Widok zaawansowany →</button></div></div>';
     main.querySelectorAll('[data-fl]').forEach(b=>b.onclick=()=>{fl=b.dataset.fl;renderSimple()});
     main.querySelectorAll('[data-sz]').forEach(b=>b.onclick=()=>{const [k,id]=b.dataset.sz.split('|');sizeClick(f,k,id,+b.dataset.d)});
+    main.querySelectorAll('[data-parts]').forEach(b=>b.onclick=()=>{const [id,nP]=b.dataset.parts.split('|');change(cs=>{for(let i=cs.length-1;i>=0;i--)if(cs[i].type==='maxParts'&&cs[i].floor===f&&cs[i].room===id)cs.splice(i,1);if(+nP>1)cs.push(mk('maxParts',{floor:f,room:id,value:+nP,group:'Kształt'}))})});
     main.querySelectorAll('[data-pair]').forEach(b=>b.onclick=()=>{const [a,c]=b.dataset.pair.split('|');setPair(f,a,c,b.dataset.v)});
     main.querySelectorAll('[data-side]').forEach(b=>b.onclick=()=>{const [s,id]=b.dataset.side.split('|');toggleSide(f,id,s)});
     main.querySelectorAll('[data-win]').forEach(b=>b.onclick=()=>toggleWin(f,b.dataset.win));

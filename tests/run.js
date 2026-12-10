@@ -427,6 +427,7 @@ const base=JSON.parse(fs.readFileSync(path.join(ROOT,'examples','uklad-domu-v7.j
    ok(r.ok&&r.results.length>=2&&x&&st.every((v,i)=>!v||x.state[i]===v)&&x.state.every(Boolean),'dokończ układ: namalowane kratki bez zmian, puste wypełnione ('+r.evals+' układów)');
    const Wd=p.grid.width,Hd=p.grid.height,run=(i,dx,dy)=>{let c=1;const v=x.state[i],X0=i%Wd,Y0=(i/Wd)|0;for(const sg of [1,-1])for(let t=1;t<4;t++){const xx=X0+dx*sg*t,yy=Y0+dy*sg*t;if(xx<0||yy<0||xx>=Wd||yy>=Hd||x.state[yy*Wd+xx]!==v)break;c++}return c};
    const miss=new Set(pr.missing.map(m=>m.id)),cells=x.state.map((v,i)=>i).filter(i=>miss.has(x.state[i])),thin=cells.filter(i=>run(i,1,0)<4||run(i,0,1)<4);
+   {let c=0;const seen=new Set();x.state.forEach((v,i)=>{if(v!=='hol'||seen.has(i))return;c++;const q=[i];seen.add(i);while(q.length){const j=q.pop(),X0=j%Wd;for(const o of [j-Wd,j+Wd,X0>0?j-1:-1,X0<Wd-1?j+1:-1])if(o>=0&&o<x.state.length&&!seen.has(o)&&x.state[o]==='hol'){seen.add(o);q.push(o)}}});ok(c<=1,'dokończ układ: bez reguły „z kilku części” hol jest jednym kawałkiem ('+c+')')}
    ok(thin.length<=cells.length*.02,'dokończ układ: bez wąskich odnóży (< 0,9 m): '+thin.length+' z '+cells.length+' kratek');
    ok(pr.missing.every(m=>x.state.includes(m.id))&&x.hardN>10&&x.hardN-x.fails>=x.hardN*.7,'dokończ układ: każde brakujące pomieszczenie na rzucie, warunki projektu '+(x.hardN-x.fails)+'/'+x.hardN)}).catch(e=>ok(false,'dokończ układ: '+e.message)))}
  // „Dokończ układ” na piętrze: tylko nad wnętrzem parteru, wejście od schodów, skosy poddasza nie liczą się do metrażu
@@ -446,6 +447,12 @@ const base=JSON.parse(fs.readFileSync(path.join(ROOT,'examples','uklad-domu-v7.j
   const pr=W.HouserFill.prepare(p,'ground',{adjust:true}),pr0=W.HouserFill.prepare(p,'ground');ok(pr.missing.some(r=>r.id==='salon'&&r.anchor)&&!pr0.missing.some(r=>r.id==='salon')&&/Dodaj pomieszczenia/.test(pr0.warn||''),'dokończ układ: narysowany salon jako kotwica, ostrzeżenie o za małej liście');
   PENDING.push(W.HouserFill.search(p,'ground',{timeMs:2500,seed:7,adjust:true}).then(r=>{const x=r.results[0];let sx=0,sy=0,c=0;x.state.forEach((v,i)=>{if(v==='salon'){sx+=i%g.width;sy+=(i/g.width)|0;c++}});
    const a=c*g.cellMeters**2,sh=Math.hypot(sx/c-44.5,sy/c-33.5)*g.cellMeters;ok(Math.abs(a-27.5)/27.5<=.2&&sh<=1,'dokończ układ: kotwica salonu w miejscu ('+sh.toFixed(2)+' m) i z metrażem '+a.toFixed(1)+' m²')}).catch(e=>ok(false,'kotwice: '+e.message)))}
+ // reguła „pomieszczenie z kilku części”: walidator dopuszcza tyle kawałków, Dokończ układ dzieli tylko to, na co reguła pozwala
+ {const D=W.HouserDefinition,d=D.emptyDefinition();d.grid={width:16,height:8,cellMeters:.25};const p=D.projectFromDefinition(d),g=p.grid;p.state.ground=p.state.ground.map((v,i)=>{const x=i%g.width;return x<4?'hol':x<12?'salon':'hol'});
+  const cc=c=>W.HouserValidator.create(p).evaluate(c).ok,cont={type:'contiguousAll',floor:'ground'};
+  ok(d.conditions.some(c=>c.type==='maxParts'&&c.room==='hol'&&c.value===2)&&cc(cont)&&cc({type:'maxParts',floor:'ground',room:'hol',value:2}),'kilka części: hol z 2 kawałków dozwolony regułą');
+  p.definitionSnapshot={...p.definitionSnapshot,conditions:p.definitionSnapshot.conditions.filter(c=>c.type!=='maxParts')};ok(!cc(cont),'kilka części: bez reguły hol z 2 kawałków to błąd spójności');
+  ok(/może mieć do 2 części/.test(D.conditionLabel(D.normalizeCondition({type:'maxParts',floor:'ground',room:'hol',value:2},d),d)),'kilka części: opis reguły')}
  // szukanie z limitem czasu: wiele prób, postęp, wyniki z różnych prób
  {const P=GN.program(W.HouserWizard.spec({mode:'rooms',storeys:'1'}));let prog=0;const t0=Date.now();
   PENDING.push(GN.search(P,{timeMs:4000,pop:30,polish:200,fixes:[{mirror:false},{mirror:true}],onProgress:()=>prog++}).then(r=>{ok(r.pool.length>=1&&r.evals>200&&prog>0&&Date.now()-t0<9000,'szukanie: '+r.tries+' prób, '+r.evals+' układów, postęp '+prog+'×');

@@ -161,6 +161,7 @@ function paramsFor(i,c){
     case 'edge':add(floorSel('floor'),roomSel('room'),sel(c.edge,edgeOpt,C((x,v)=>x.edge=v)));break;
     case 'edgeLengthMin':add(floorSel('floor'),roomSel('room'),sel(c.edge,edgeOpt,C((x,v)=>x.edge=v)),unit('≥'),num(c.meters,.1,C((x,v)=>x.meters=v),.1),unit('m'));break;
     case 'minRoomWidth':add(floorSel('floor'),roomSel('room'),unit('szer. ≥'),num(c.meters,.1,C((x,v)=>x.meters=v),.1),unit('m'));break;
+    case 'maxParts':add(floorSel('floor'),roomSel('room'),unit('do'),num(c.value,1,C((x,v)=>x.value=v),2,4),unit('części'));break;
     case 'exactOverlay':add(floorSel('upperFloor'),roomSel('upperRoom','upperFloor'),unit('nad'),floorSel('lowerFloor'),roomSel('lowerRoom','lowerFloor'));break;
     case 'overlapMin':add(floorSel('upperFloor'),roomSel('upperRoom','upperFloor'),unit('nad'),floorSel('lowerFloor'),multi(c.lowerRooms,roomsOpt(c.lowerFloor),C((x,v)=>x.lowerRooms=v),'pom.'),unit('≥'),num(c.ratio,.05,C((x,v)=>x.ratio=v),0,1));break;
     case 'exteriorOpening':add(floorSel('floor'),roomSel('room'),sel(c.edge,edgeOpt,C((x,v)=>x.edge=v)),unit('≥'),num(c.meters,.1,C((x,v)=>x.meters=v),.1),unit('m'),multi(c.types,typesOpt,C((x,v)=>x.types=v),'typy'));break;

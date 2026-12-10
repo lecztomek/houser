@@ -57,11 +57,11 @@
     return {...out,ok:true,hall:hall?.id||null}}
 
   // ---------- budowa z genomu
-  function randomGenome(n,R){return {s:Array.from({length:n},()=>[R(),R()]),o:Array.from({length:n},()=>R()),a:Array.from({length:n},()=>R()),h:Array.from({length:6},()=>R()),r:Array.from({length:n},()=>[R(),R(),R(),R()]),t:Array.from({length:n},()=>R()),d:Array.from({length:n},()=>R())}}
-  function mutate(g,R,p){const J=v=>Math.min(.9999,Math.max(0,v+(R()-.5)*.25));const m={s:g.s.map(q=>R()<p?(R()<.2?[R(),R()]:[J(q[0]),J(q[1])]):q.slice()),o:g.o.map(v=>R()<p?R():v),a:g.a.map(v=>R()<p?J(v):v),h:(g.h||[]).map(v=>R()<p?(R()<.3?R():J(v)):v),t:(g.t||[]).map(v=>R()<p?(R()<.3?R():J(v)):v),d:(g.d||[]).map(v=>R()<p*.6?1-v:v),r:(g.r||g.s.map(()=>[R(),R(),R(),R()])).map(q=>R()<p?(R()<.15?[R(),R(),R(),R()]:q.map(v=>Math.min(.9999,Math.max(0,v+(R()-.5)*.08)))):q.slice())};
+  function randomGenome(n,R){return {s:Array.from({length:n},()=>[R(),R()]),o:Array.from({length:n},()=>R()),a:Array.from({length:n},()=>R()),h:Array.from({length:6},()=>R()),r:Array.from({length:n},()=>[R(),R(),R(),R()]),t:Array.from({length:n},()=>R()),d:Array.from({length:n},()=>R()),p:Array.from({length:n},()=>R()),q:Array.from({length:n},()=>R())}}
+  function mutate(g,R,p){const J=v=>Math.min(.9999,Math.max(0,v+(R()-.5)*.25));const m={s:g.s.map(q=>R()<p?(R()<.2?[R(),R()]:[J(q[0]),J(q[1])]):q.slice()),o:g.o.map(v=>R()<p?R():v),a:g.a.map(v=>R()<p?J(v):v),h:(g.h||[]).map(v=>R()<p?(R()<.3?R():J(v)):v),t:(g.t||[]).map(v=>R()<p?(R()<.3?R():J(v)):v),d:(g.d||[]).map(v=>R()<p*.6?1-v:v),p:(g.p||[]).map(v=>R()<p*.5?R():v),q:(g.q||[]).map(v=>R()<p?(R()<.3?R():J(v)):v),r:(g.r||g.s.map(()=>[R(),R(),R(),R()])).map(q=>R()<p?(R()<.15?[R(),R(),R(),R()]:q.map(v=>Math.min(.9999,Math.max(0,v+(R()-.5)*.08)))):q.slice())};
     if(R()<p&&m.r.length>1){const i=Math.floor(R()*m.r.length),j=Math.floor(R()*m.r.length);const t=m.r[i].slice(0,2);m.r[i][0]=m.r[j][0];m.r[i][1]=m.r[j][1];m.r[j][0]=t[0];m.r[j][1]=t[1]}
     if(R()<p&&m.s.length>1){const i=Math.floor(R()*m.s.length),j=Math.floor(R()*m.s.length);[m.s[i],m.s[j]]=[m.s[j],m.s[i]]}return m}
-  function cross(a,b,R){return {s:a.s.map((q,i)=>(R()<.5?q:b.s[i]).slice()),o:a.o.map((v,i)=>R()<.5?v:b.o[i]),a:a.a.map((v,i)=>R()<.5?v:b.a[i]),h:R()<.5?(a.h||[]).slice():(b.h||[]).slice(),t:R()<.5?(a.t||[]).slice():(b.t||[]).slice(),d:R()<.5?(a.d||[]).slice():(b.d||[]).slice(),r:(a.r||[]).map((q,i)=>(R()<.5||!b.r?q:b.r[i]).slice())}}
+  function cross(a,b,R){return {s:a.s.map((q,i)=>(R()<.5?q:b.s[i]).slice()),o:a.o.map((v,i)=>R()<.5?v:b.o[i]),a:a.a.map((v,i)=>R()<.5?v:b.a[i]),h:R()<.5?(a.h||[]).slice():(b.h||[]).slice(),t:R()<.5?(a.t||[]).slice():(b.t||[]).slice(),d:R()<.5?(a.d||[]).slice():(b.d||[]).slice(),p:(a.p||[]).map((v,i)=>R()<.5||!b.p?v:b.p[i]),q:(a.q||[]).map((v,i)=>R()<.5||!b.q?v:b.q[i]),r:(a.r||[]).map((q,i)=>(R()<.5||!b.r?q:b.r[i]).slice())}}
 
   function makeCtx(project,f,opts){const pr=prepare(project,f,opts);if(!pr.ok)return pr;const {W,H}=pr,st=project.state[f];
     const ids=[],code=new Map(),A0=new Int16Array(W*H);const defs=floorRooms(project,f),kindById=Object.fromEntries(defs.map(r=>[r.id,r.kind||'room']));
@@ -70,8 +70,9 @@
     const anc=new Set(pr.anchors.map(a=>a.id));for(let i=0;i<W*H;i++){const v=st[i];if(!v){A0[i]=pr.inside&&!pr.inside[i]?-2:-1;continue}if(anc.has(v)){A0[i]=-1;continue}if(kindById[v]==='exteriorVoid'||!kindById[v]){A0[i]=-2;continue}if(!code.has(v)){code.set(v,ids.length);ids.push(v)}A0[i]=code.get(v)}
     const freeCells=[];for(let i=0;i<W*H;i++)if(A0[i]===-1)freeCells.push(i);
     const types=ids.map(id=>typeOf[id]||'inne'),hallK=pr.hall?code.get(pr.hall):-1;
+    const partsMax=ids.map(id=>{const c=(project.definitionSnapshot.conditions||[]).find(c=>c.type==='maxParts'&&c.enabled!==false&&c.floor===f&&c.room===id);return c?Math.max(1,+c.value||1):1});
     let bx0=1e9,by0=1e9,bx1=-1,by1=-1;for(const i of freeCells){const x=i%W,y=(i/W)|0;if(x<bx0)bx0=x;if(y<by0)by0=y;if(x>bx1)bx1=x;if(y>by1)by1=y}
-    return {...pr,ids,code,A0,freeCells,nMiss,types,hallK,project,opts:{builder:'tree',...(opts||{})},fbox:[bx0,by0,bx1,by1]}}
+    return {...pr,ids,code,A0,freeCells,nMiss,types,hallK,partsMax,project,opts:{builder:'tree',...(opts||{})},fbox:[bx0,by0,bx1,by1]}}
 
   function build(X,g){const {W,H,A0,nMiss,freeCells,hallK,missing}=X,A=A0.slice(),n=nMiss;
     const tgt=missing.map(r=>Math.round(r.target/X.C2)),rect=[],cnt=new Array(n).fill(0);
@@ -101,9 +102,10 @@
       const w=x1-x0+1,h=y1-y0+1,vert=g.d[nd]<.5?w>=h*.6:w>h*1.6,tot=freeIn(x0,y0,x1,y1);
       if(vert){let acc=0,best=x0,bd=1e9;for(let x=x0;x<x1;x++){for(let y=y0;y<=y1;y++)if(A[y*W+x]===-1)acc++;if((x-x0+1)%S&&x!==x1-1)continue;const d=Math.abs(acc-share*tot);if(d<bd){bd=d;best=x}}split(L1,x0,y0,best,y1);split(L2,best+1,y0,x1,y1)}
       else{let acc=0,best=y0,bd=1e9;for(let y=y0;y<y1;y++){for(let x=x0;x<=x1;x++)if(A[y*W+x]===-1)acc++;if((y-y0+1)%S&&y!==y1-1)continue;const d=Math.abs(acc-share*tot);if(d<bd){bd=d;best=y}}split(L1,x0,y0,x1,best);split(L2,x0,best+1,x1,y1)}};
-    const list=hallK>=0?[...ids2.filter(k=>k!==hallK)]:ids2;if(hallK>=0){list.splice(Math.floor((g.h[0]||0)*(list.length+1)),0,hallK);if((g.h[1]||0)>.4)list.splice(Math.floor((g.h[2]||0)*(list.length+1)),0,hallK)}
-    // hol może być dwoma prostokątami (korytarz z odnogą) – wtedy metraż dzielony na pół
-    const hallN=list.filter(k=>k===hallK).length;if(hallN>1)tgt[hallK]=Math.round(tgt[hallK]/hallN);split(list,fx0,fy0,fx1,fy1);if(hallN>1)tgt[hallK]*=hallN;
+    const list=hallK>=0?[...ids2.filter(k=>k!==hallK)]:ids2;if(hallK>=0)list.splice(Math.floor((g.h[0]||0)*(list.length+1)),0,hallK);
+    // pomieszczenie z regułą „z kilku części” może dostać kilka liści (prostokątów) – metraż dzielony po równo
+    const mult={};for(const k of [...list])for(let p=2;p<=(X.partsMax[k]||1);p++)if(g.p&&(g.p[k]||0)>(p-1)/(X.partsMax[k]+.5)){list.splice(Math.floor(((g.q?.[k]||0)*(p+.37))%1*(list.length+1)),0,k);mult[k]=(mult[k]||1)+1}
+    for(const k in mult)tgt[k]=Math.round(tgt[k]/mult[k]);split(list,fx0,fy0,fx1,fy1);for(const k in mult)tgt[k]*=mult[k];
     }else if(g.r&&X.opts.builder==='rect'){
     // prostokąty z genomu: środek (względem wolnego obszaru), proporcje i wielkość; malowane po kolei wg priorytetu tylko na wolnych kratkach.
     // Algorytm tylko miesza – co jest dobre, decyduje ocena.
@@ -197,16 +199,18 @@
         let sx=0,sy=0,c=0;for(let i=0;i<A.length;i++)if(A[i]===k){sx+=i%X.W;sy+=(i/X.W)|0;c++}const sh2=Math.hypot(sx/c-r.anchor.cx,sy/c-r.anchor.cy)*K;if(sh2>.5){pen+=Math.min(15,(sh2-.5)*8);notes.push(r.name+': przesunięty o '+sh2.toFixed(1)+' m')}}
       else if(t!=='hol'){const dev=(a-r.target)/r.target;if(Math.abs(dev)>.12)pen+=Math.min(20,(Math.abs(dev)-.12)*10);if(Math.abs(dev)>.4)notes.push(r.name+': '+fmt1(a)+' m² zamiast ~'+fmt1(r.target))}
       const b=bb[k],bw=(b[2]-b[0]+1),bh=(b[3]-b[1]+1),fill=area[k]/(bw*bh),ar=Math.max(bw,bh)/Math.min(bw,bh);
-      if(t!=='hol'){if(fill<.9)pen+=(.9-fill)*12;if(ar>2.2)pen+=(ar-2.2)*2;const cx=M.corners[k]-4;if(cx>0){pen+=Math.min(10,cx*.9);if(cx>=4)notes.push(r.name+': nieregularny kształt')}}else{const parts2=comps(A,k),cx=M.corners[k]-6-4*Math.max(0,Math.min(2,parts2)-1);if(parts2>2)pen+=(parts2-2)*4;if(cx>0){pen+=Math.min(10,cx*.8);if(cx>=6)notes.push(r.name+': poszarpany')}}
+      {const pc=comps(A,k);if(pc>X.partsMax[k]){pen+=12*(pc-X.partsMax[k]);notes.push(r.name+': '+pc+' osobne kawałki')}}
+      if(t!=='hol'&&X.partsMax[k]>1&&comps(A,k)>1){}else if(t!=='hol'){if(fill<.9)pen+=(.9-fill)*12;if(ar>2.2)pen+=(ar-2.2)*2;const cx=M.corners[k]-4;if(cx>0){pen+=Math.min(10,cx*.9);if(cx>=4)notes.push(r.name+': nieregularny kształt')}}else{const cx=M.corners[k]-6-4*Math.max(0,Math.min(X.partsMax[k],comps(A,k))-1);if(cx>0){pen+=Math.min(10,cx*.8);if(cx>=6)notes.push(r.name+': poszarpany')}}
       const wd=width(X,A,k,bb)*K;if(wd<MINW[t]-.01){pen+=Math.min(8,2+(MINW[t]-wd)*3);notes.push(r.name+': za wąski ('+wd.toFixed(2)+' m)')}
       if(HAB.has(t)&&!(X.opts&&X.opts.attic)&&ext[k].any*K<1.2){pen+=6;notes.push(r.name+': bez ściany zewnętrznej (okno)')}}
     part('Metraże i kształty pokoi');
     // dojście od wejścia przez pomieszczenia przechodnie (wspólna ściana min. 0,8 m = miejsce na drzwi)
     // graf dojścia: każda osobna część holu to osobny węzeł (druga część holu musi mieć własne połączenie z wejściem)
-    const NT=types.slice(),node=Int32Array.from(A),Wd=X.W;{const vis=new Uint8Array(A.length);for(let k=0;k<n;k++){if(types[k]!=='hol')continue;let first=true;
-      for(let i0=0;i0<A.length;i0++){if(A[i0]!==k||vis[i0])continue;const id=first?k:NT.push('hol')-1;first=false;const q=[i0];vis[i0]=1;
+    const NT=types.slice(),OWN=[...Array(n).keys()],node=Int32Array.from(A),Wd=X.W;{const vis=new Uint8Array(A.length);for(let k=0;k<n;k++){if((X.partsMax[k]||1)<2)continue;let first=true;
+      for(let i0=0;i0<A.length;i0++){if(A[i0]!==k||vis[i0])continue;const id=first?k:(OWN.push(k),NT.push(types[k])-1);first=false;const q=[i0];vis[i0]=1;
         while(q.length){const j=q.pop();node[j]=id;const x=j%Wd;for(const o of [j-Wd,j+Wd,x>0?j-1:-1,x<Wd-1?j+1:-1])if(o>=0&&o<A.length&&!vis[o]&&A[o]===k){vis[o]=1;q.push(o)}}}}}
     const NE=new Map();for(let i=0;i<A.length;i++){const a=node[i];if(a<0)continue;const x=i%Wd;for(const j of [x<Wd-1?i+1:-1,i+Wd<A.length?i+Wd:-1]){if(j<0)continue;const b=node[j];if(b<0||b===a)continue;const key=a<b?a*4096+b:b*4096+a;NE.set(key,(NE.get(key)||0)+1)}}
+    const nameOf=k=>k<nMiss?missing[k].name:ids[k],partsOf=k=>k<0?[]:[k,...[...Array(NT.length).keys()].filter(v=>v>=n&&OWN[v]===k)];
     const NN=NT.length,nsh=(a,b)=>(NE.get(a<b?a*4096+b:b*4096+a)||0)*K;
     const isPass=v=>PASS.has(NT[v]),all=[...Array(NN).keys()],entry=all.filter(v=>NT[v]==='wiatrolap'||NT[v]==='schody'),start=entry.length?entry:all.filter(v=>NT[v]==='hol').slice(0,1);
     const reach=st=>{const seen=new Set(st),q=[...st];while(q.length){const v=q.pop();if(!isPass(v)&&!st.includes(v))continue;for(let o=0;o<NN;o++)if(!seen.has(o)&&nsh(v,o)>=.8){seen.add(o);q.push(o)}}return seen};
@@ -214,12 +218,7 @@
     for(let k=0;k<nMiss;k++){if(!area[k]||!start.length)continue;const via=FROM[types[k]]||[];
       const okFrom=!via.length||all.some(o=>o!==k&&via.includes(NT[o])&&nsh(k,o)>=.8&&seen.has(o));
       if(!seen.has(k)||!okFrom){pen+=8;notes.push(missing[k].name+': brak dojścia')}}
-    // hol z dwóch części to wciąż jeden hol: zasada „hol – wiatrołap / schody” dotyczy każdej części
-    const entryRule=X._conds.filter(c=>['openingBetween','adjacent','sharedEdgeMin'].includes(c.type)&&[c.a,c.b].some(id=>C(id)>=0&&types[C(id)]==='hol')&&[c.a,c.b].some(id=>C(id)>=0&&['wiatrolap','schody'].includes(types[C(id)])));
-    const extra=all.filter(v=>v>=n);
-    if(extra.length){if(entryRule.length){for(const c of entryRule){const e=C(['wiatrolap','schody'].includes(types[C(c.a)])?c.a:c.b),need=c.type==='adjacent'?.01:+(c.meters||.8);
-        for(const v of [C(types[C(c.a)]==='hol'?c.a:c.b),...extra])if(nsh(v,e)+1e-9<need){pen+=10;notes.push('każda część holu ma dotykać: '+(e>=0?X.missing[e]?.name||ids[e]:'wejście'))}}}
-      else for(const v of extra)if(start.length&&!seen.has(v)){pen+=10;notes.push('druga część holu bez połączenia z wejściem')}}
+    for(let v=n;v<NN;v++)if(start.length&&!seen.has(v)){pen+=10;notes.push(nameOf(OWN[v])+': część bez dojścia')}
     part('Dojście');
     for(let k=0;k<nMiss;k++)if(types[k]==='hol'&&ext[k].any*K>3){pen+=Math.min(6,(ext[k].any*K-3)*.4);notes.push(missing[k].name+': zabiera ścianę zewnętrzną')}
     part('Hol');
@@ -235,9 +234,9 @@
         case 'minArea':{const a=area[C(c.room)]*X.C2;ok=a>=+c.value;det=a.toFixed(1)+' m²';break}
         case 'maxArea':{const a=area[C(c.room)]*X.C2;ok=a<=+c.value;det=a.toFixed(1)+' m²';break}
         case 'minRoomWidth':{const k=C(c.room),wd=k<0?0:width(X,A,k,bb)*K;ok=wd+1e-9>=+c.meters;det=wd.toFixed(2)+' m';break}
-        case 'adjacent':ok=shared(C(c.a),C(c.b))>0;break;
+        case 'adjacent':{const pa=partsOf(C(c.a)),pb=partsOf(C(c.b));ok=pa.length>0&&pa.every(u=>pb.some(w=>nsh(u,w)>0))&&pb.every(w=>pa.some(u=>nsh(u,w)>0));break}
         case 'notAdjacent':ok=shared(C(c.a),C(c.b))===0;break;
-        case 'sharedEdgeMin':case 'openingBetween':{const l=shared(C(c.a),C(c.b));ok=l+1e-9>=+(c.meters||.8);det=l.toFixed(2)+' m wspólnej ściany';break}
+        case 'sharedEdgeMin':case 'openingBetween':{const need=+(c.meters||.8),pa=partsOf(C(c.a)),pb=partsOf(C(c.b));const okP=(P,Q)=>P.every(u=>Q.some(w=>nsh(u,w)+1e-9>=need));ok=pa.length>0&&pb.length>0&&okP(pa,pb)&&okP(pb,pa);const l=shared(C(c.a),C(c.b));det=l.toFixed(2)+' m wspólnej ściany'+(pa.length+pb.length>2&&!ok?' (każda część musi spełniać)':'');break}
         case 'edge':{const k=C(c.room);ok=k>=0&&ext[k][c.edge&&c.edge!=='any'?c.edge:'any']>0;break}
         case 'edgeLengthMin':case 'exteriorOpening':{const k=C(c.room),l=k<0?0:ext[k][c.edge&&c.edge!=='any'?c.edge:'any']*K;ok=l+1e-9>=+c.meters;det=l.toFixed(2)+' m ściany zewn.';break}
         case 'reachableRooms':{const s0=C(c.startRoom);if(s0<0)break;const sn=reach([s0]),lost=(c.rooms||[]).filter(id=>C(id)>=0&&!sn.has(C(id)));ok=!lost.length;det=lost.length?'bez dojścia: '+lost.join(', '):'';if(!ok)pen+=w*(lost.length-1)*.5;break}
