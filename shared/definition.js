@@ -3,7 +3,7 @@
 //   {version, name, grid:{width,height,cellMeters}, floorOrder:[...], floors:{id:{name,subtitle,rooms:[{id,name,color,kind}]}},
 //    conditions:[...], validationLevels:{...}, openingTypes:[...]}
 (function(global){
-  const CONDITION_TYPE_NAMES={minArea:'Min. powierzchnia',maxArea:'Maks. powierzchnia',fullPainted:'Cały obrys wypełniony',contiguousAll:'Spójność pomieszczeń',adjacent:'Pomieszczenia sąsiadują',notAdjacent:'Pomieszczenia nie sąsiadują',edge:'Pomieszczenie przy elewacji',exactOverlay:'Dokładne pokrycie pionowe',overlapMin:'Min. pokrycie pionowe',sharedEdgeMin:'Min. wspólna ściana',minRoomWidth:'Min. szerokość pomieszczenia',edgeLengthMin:'Min. długość na elewacji',validOpenings:'Poprawność otworów',openingBetween:'Min. otwór między pokojami',exteriorOpening:'Min. otwór zewnętrzny',reachableRooms:'Dostępność przez otwory',maxParts:'Pomieszczenie z kilku części'};
+  const CONDITION_TYPE_NAMES={minArea:'Min. powierzchnia',maxArea:'Maks. powierzchnia',fullPainted:'Cały obrys wypełniony',contiguousAll:'Spójność pomieszczeń',adjacent:'Pomieszczenia sąsiadują',notAdjacent:'Pomieszczenia nie sąsiadują',edge:'Pomieszczenie przy elewacji',exactOverlay:'Dokładne pokrycie pionowe',overlapMin:'Min. pokrycie pionowe',sharedEdgeMin:'Min. wspólna ściana',minRoomWidth:'Min. szerokość pomieszczenia',edgeLengthMin:'Min. długość na elewacji',validOpenings:'Poprawność otworów',openingBetween:'Min. otwór między pokojami',exteriorOpening:'Min. otwór zewnętrzny',reachableRooms:'Dostępność przez otwory',maxParts:'Pomieszczenie z kilku części',maxSideGlazing:'Maks. udział okien od strony'};
   const SEVERITY={hard:'Twardy',medium:'Ważny',soft:'Miękki'};
   const DIR_PL={north:'północ',east:'wschód',south:'południe',west:'zachód',any:'dowolna'};
   const DEFAULT_OPENING_TYPES=[{id:'door',name:'Drzwi',color:'#111827',placement:'anyWall'},{id:'opening',name:'Przejście otwarte',color:'#16a34a',placement:'anyWall'},{id:'window',name:'Okno',color:'#2563eb',placement:'anyWall'},{id:'hst',name:'HST / drzwi tarasowe',color:'#0891b2',placement:'exterior'}];
@@ -35,7 +35,7 @@
       door('upper','hol_gora','sypialnia1','Sypialnie'),door('upper','hol_gora','sypialnia2','Sypialnie'),door('upper','hol_gora','sypialnia3','Sypialnie'),door('upper','hol_gora','lazienka','Łazienki'),door('upper','sypialnia1','garderoba','Sypialnie'),
       ...['salon','kuchnia'].map(room=>C({type:'exteriorOpening',floor:'ground',room,edge:'any',meters:1,types:['window','hst'],group:'Światło'})),
       ...['sypialnia1','sypialnia2','sypialnia3'].map(room=>C({type:'exteriorOpening',floor:'upper',room,edge:'any',meters:1,types:['window','hst'],group:'Światło'})),
-      C({type:'maxParts',floor:'ground',room:'hol',value:2,group:'Kształt'}),C({type:'maxParts',floor:'upper',room:'hol_gora',value:2,group:'Kształt'}),
+      C({type:'maxParts',floor:'ground',room:'hol',value:2,group:'Kształt'}),C({type:'maxSideGlazing',floor:'ground',edge:'north',value:20,severity:'medium',group:'Światło'}),C({type:'maxSideGlazing',floor:'upper',edge:'north',value:20,severity:'medium',group:'Światło'}),C({type:'maxParts',floor:'upper',room:'hol_gora',value:2,group:'Kształt'}),
       C({type:'reachableRooms',floor:'ground',startRoom:'wiatrolap',rooms:ground.map(r=>r.id),types:['door','opening'],group:'Komunikacja'})];
     return {version:7,name:'Nowy dom',grid:{width:36,height:36,cellMeters:.25},floorOrder:['ground','upper'],
       floors:{ground:{name:'Parter',rooms:ground},upper:{name:'Piętro / poddasze',rooms:upper}},
@@ -63,7 +63,7 @@
     if(['minArea','maxArea','minRoomWidth','edge','edgeLengthMin','exteriorOpening'].includes(c.type)){c.floor=validFloor(c.floor||first);c.room=validRoom(c.floor,c.room);}
     if(['fullPainted','contiguousAll','validOpenings'].includes(c.type))c.floor=validFloor(c.floor||first);
     if(['adjacent','notAdjacent','sharedEdgeMin','openingBetween'].includes(c.type)){c.floor=validFloor(c.floor||first);c.a=validRoom(c.floor,c.a);c.b=validRoom(c.floor,c.b&&c.b!==c.a?c.b:rooms(d,c.floor).find(r=>r.id!==c.a)?.id);}
-    if(c.type==='minArea'||c.type==='maxArea')c.value=Math.max(0,Number(c.value)||0);if(c.type==='maxParts'){c.floor=validFloor(c.floor||first);c.room=validRoom(c.floor,c.room);c.value=Math.max(2,Math.min(4,Math.round(Number(c.value)||2)))}
+    if(c.type==='minArea'||c.type==='maxArea')c.value=Math.max(0,Number(c.value)||0);if(c.type==='maxSideGlazing'){c.floor=validFloor(c.floor||first);c.edge=['north','east','south','west'].includes(c.edge)?c.edge:'north';c.value=Math.max(0,Math.min(100,Math.round(Number.isFinite(+c.value)?+c.value:20)))}if(c.type==='maxParts'){c.floor=validFloor(c.floor||first);c.room=validRoom(c.floor,c.room);c.value=Math.max(2,Math.min(4,Math.round(Number(c.value)||2)))}
     if(['minRoomWidth','edgeLengthMin','sharedEdgeMin','openingBetween','exteriorOpening'].includes(c.type))c.meters=Math.max(cellM,Number(c.meters)||cellM);
     if(c.type==='edge'||c.type==='edgeLengthMin'||c.type==='exteriorOpening')c.edge=edge;
     if(c.type==='exactOverlay'){c.upperFloor=validFloor(c.upperFloor||second);c.lowerFloor=validFloor(c.lowerFloor||first);c.upperRoom=validRoom(c.upperFloor,c.upperRoom);c.lowerRoom=validRoom(c.lowerFloor,c.lowerRoom);}
@@ -86,6 +86,7 @@
       case 'sharedEdgeMin':return rn(c.a)+' ↔ '+rn(c.b)+': ściana ≥ '+c.meters+' m';
       case 'minRoomWidth':return rn(c.room)+': szerokość ≥ '+c.meters+' m';
       case 'maxParts':return rn(c.room)+': może mieć do '+c.value+' części';
+      case 'maxSideGlazing':return 'Od strony '+DIR_PL[c.edge]+' najwyżej '+c.value+'% okien';
       case 'edge':return rn(c.room)+' dochodzi do elewacji ('+DIR_PL[c.edge]+')';
       case 'edgeLengthMin':return rn(c.room)+': elewacja '+DIR_PL[c.edge]+' ≥ '+c.meters+' m';
       case 'exactOverlay':return rn(c.upperRoom,c.upperFloor)+' dokładnie nad '+rn(c.lowerRoom,c.lowerFloor);

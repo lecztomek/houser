@@ -453,6 +453,15 @@ const base=JSON.parse(fs.readFileSync(path.join(ROOT,'examples','uklad-domu-v7.j
   ok(d.conditions.some(c=>c.type==='maxParts'&&c.room==='hol'&&c.value===2)&&cc(cont)&&cc({type:'maxParts',floor:'ground',room:'hol',value:2}),'kilka części: hol z 2 kawałków dozwolony regułą');
   p.definitionSnapshot={...p.definitionSnapshot,conditions:p.definitionSnapshot.conditions.filter(c=>c.type!=='maxParts')};ok(!cc(cont),'kilka części: bez reguły hol z 2 kawałków to błąd spójności');
   ok(/może mieć do 2 części/.test(D.conditionLabel(D.normalizeCondition({type:'maxParts',floor:'ground',room:'hol',value:2},d),d)),'kilka części: opis reguły')}
+ // „Drzwi i okna”: dojście do każdego pomieszczenia, reguły drzwi / okien z Warunków, okna w pokojach; reguła „najwyżej N% okien od strony”
+ {const p0=W.HouserGrid.normalize(JSON.parse(require('fs').readFileSync(require('path').join(__dirname,'..','examples','bialy-dom-l.json'),'utf8'))),p={...p0,openings:{...p0.openings,ground:{}}};
+  const pr=W.HouserOpen.prepare(p,'ground');ok(pr.ok&&pr.rooms>=10&&pr.rules>=10,'drzwi i okna: przygotowanie ('+pr.rooms+' pomieszczeń, '+pr.rules+' reguł)');
+  PENDING.push(W.HouserOpen.search(p,'ground',{timeMs:2500,seed:4}).then(r=>{const x=r.results[0],v=W.HouserValidator.create({...p,openings:{...p.openings,ground:x.openings}});
+   const reach=p.definitionSnapshot.conditions.find(c=>c.type==='reachableRooms'&&c.floor==='ground');ok(x&&x.hardN>=10&&x.fails<=1&&(!reach||v.evaluate(reach).ok)&&v.evaluate({type:'validOpenings',floor:'ground'}).ok,'drzwi i okna: reguły '+(x.hardN-x.fails)+'/'+x.hardN+', dojście od wejścia, otwory na prawidłowych ścianach');
+   const gv=Object.values(x.variants||{}).filter(q=>q.variant==='garage').length;ok(gv>=8&&x.win>5,'drzwi i okna: brama garażu (wariant „garage”) i okna ('+x.win.toFixed(1)+' m)')}).catch(e=>ok(false,'drzwi i okna: '+e.message)));
+  const D=W.HouserDefinition,d=D.emptyDefinition();ok(d.conditions.some(c=>c.type==='maxSideGlazing'&&c.edge==='north')&&/najwyżej 20% okien/.test(D.conditionLabel(d.conditions.find(c=>c.type==='maxSideGlazing'),d)),'okna: reguła „od północy najwyżej 20% okien” w nowym domu');
+  const q={...p0,openings:{...p0.openings,ground:{...p0.openings.ground}}},vq=W.HouserValidator.create(q),c1={type:'maxSideGlazing',floor:'ground',edge:'north',value:100},c0={type:'maxSideGlazing',floor:'ground',edge:'north',value:0};
+  ok(vq.evaluate(c1).ok&&!vq.evaluate(c0).ok,'okna: walidator liczy udział okien od strony')}
  // szukanie z limitem czasu: wiele prób, postęp, wyniki z różnych prób
  {const P=GN.program(W.HouserWizard.spec({mode:'rooms',storeys:'1'}));let prog=0;const t0=Date.now();
   PENDING.push(GN.search(P,{timeMs:4000,pop:30,polish:200,fixes:[{mirror:false},{mirror:true}],onProgress:()=>prog++}).then(r=>{ok(r.pool.length>=1&&r.evals>200&&prog>0&&Date.now()-t0<9000,'szukanie: '+r.tries+' prób, '+r.evals+' układów, postęp '+prog+'×');

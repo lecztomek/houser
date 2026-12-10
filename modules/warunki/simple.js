@@ -60,13 +60,19 @@
     if(mode==='never')cs.push(mk('notAdjacent',{floor:f,a,b,group:'Sąsiedztwa'}))})}
 
   // ---------- 3. strony świata i okna
-  function lightRows(f){return roomsOf(f).map(r=>{const iE=findIdx(c=>c.type==='edge'&&c.floor===f&&c.room===r.id),iW=findIdx(c=>c.type==='exteriorOpening'&&c.floor===f&&c.room===r.id&&(c.edge||'any')==='any'&&(c.types||[]).includes('window'));
+  function lightRows(f){return roomsOf(f).map(r=>{const iE=findIdx(c=>c.type==='edge'&&c.floor===f&&c.room===r.id),iW=findIdx(c=>c.type==='exteriorOpening'&&c.floor===f&&c.room===r.id&&(c.edge||'any')==='any'&&(c.types||[]).includes('window')),iG=findIdx(c=>c.type==='exteriorOpening'&&c.floor===f&&c.room===r.id&&(c.types||[]).length===1&&c.types[0]==='hst');
       const sides=new Set(iE.map(i=>conds()[i].edge));
-      return '<div class="row"><div style="display:flex;gap:10px;align-items:center">'+stat([...iE,...iW])+'<div class="l"><span class="sw" style="display:inline-block;vertical-align:-2px;margin-right:6px;background:'+esc(r.color||'#ccc')+'"></span>'+esc(r.name)+'</div></div><div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center"><span class="h">od strony:</span>'+
-        SIDES.map(s=>'<button class="chip'+(sides.has(s)?' on':'')+'" data-side="'+s+'|'+r.id+'">'+SIDE_PL[s]+'</button>').join('')+'<button class="chip'+(iW.length?' on':'')+'" data-win="'+r.id+'" style="margin-left:8px">🪟 okno</button></div></div>'}).join('')}
+      return '<div class="row"><div style="display:flex;gap:10px;align-items:center">'+stat([...iE,...iW,...iG])+'<div class="l"><span class="sw" style="display:inline-block;vertical-align:-2px;margin-right:6px;background:'+esc(r.color||'#ccc')+'"></span>'+esc(r.name)+'</div></div><div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center"><span class="h">od strony:</span>'+
+        SIDES.map(s=>'<button class="chip'+(sides.has(s)?' on':'')+'" data-side="'+s+'|'+r.id+'">'+SIDE_PL[s]+'</button>').join('')+'<button class="chip'+(iW.length?' on':'')+'" data-win="'+r.id+'" style="margin-left:8px">🪟 okno</button><button class="chip'+(iG.length?' on':'')+'" data-glass="'+r.id+'" title="drzwi tarasowe / przeszklenie HST min. 2,5 m – od zaznaczonej strony (albo dowolnej)">▭ przeszklenie'+(iG.length&&conds()[iG[0]].edge!=='any'?' ('+SIDE_PL[conds()[iG[0]].edge]+')':'')+'</button></div></div>'}).join('')}
   function toggleSide(f,id,side){change(cs=>{const i=cs.findIndex(c=>c.type==='edge'&&c.floor===f&&c.room===id&&c.edge===side);if(i>=0)cs.splice(i,1);else cs.push(mk('edge',{floor:f,room:id,edge:side,group:'Światło'}))})}
   function toggleWin(f,id){change(cs=>{const i=cs.findIndex(c=>c.type==='exteriorOpening'&&c.floor===f&&c.room===id&&(c.edge||'any')==='any'&&(c.types||[]).includes('window'));if(i>=0)cs.splice(i,1);else cs.push(mk('exteriorOpening',{floor:f,room:id,edge:'any',meters:1,types:['window','hst'].filter(t=>D.openingTypes(def()).some(o=>o.id===t)),group:'Światło'}))})}
 
+  function toggleGlass(f,id){const sides=findIdx(c=>c.type==='edge'&&c.floor===f&&c.room===id).map(i=>conds()[i].edge);change(cs=>{const i=cs.findIndex(c=>c.type==='exteriorOpening'&&c.floor===f&&c.room===id&&(c.types||[]).length===1&&c.types[0]==='hst');if(i>=0)cs.splice(i,1);else cs.push(mk('exteriorOpening',{floor:f,room:id,edge:sides.length===1?sides[0]:'any',meters:2.5,types:['hst'],group:'Światło'}))})}
+  // ---------- okna i nasłonecznienie: najwyżej tyle % okien od danej strony (np. mało od północy)
+  function sunRows(f){return SIDES.map(sd=>{const i=findIdx(c=>c.type==='maxSideGlazing'&&c.floor===f&&c.edge===sd),v=i.length?+conds()[i[0]].value:null;
+      return '<div class="row"><div style="display:flex;gap:10px;align-items:center">'+stat(i)+'<div><div class="l">Okna od strony: '+SIDE_PL[sd]+'</div><div class="h">'+(i.length?esc(results[i[0]]?.detail||''):'bez limitu')+'</div></div></div><div class="seg">'+
+        [[null,'bez limitu'],[10,'najwyżej 10%'],[20,'20%'],[30,'30%']].map(([x,l])=>'<button data-sun="'+sd+'|'+(x??'')+'" class="'+(v===x?'on':'')+'">'+l+'</button>').join('')+'</div></div>'}).join('')}
+  function setSun(f,sd,val){change(cs=>{for(let i=cs.length-1;i>=0;i--)if(cs[i].type==='maxSideGlazing'&&cs[i].floor===f&&cs[i].edge===sd)cs.splice(i,1);if(val!=='')cs.push(mk('maxSideGlazing',{floor:f,edge:sd,value:+val,severity:'medium',group:'Światło'}))})}
   // ---------- 4. dojście
   function reachRow(f){const i=findIdx(c=>c.type==='reachableRooms'&&c.floor===f),c=i.length?conds()[i[0]]:null,opt=roomsOf(f).map(r=>'<option value="'+esc(r.id)+'"'+(c&&c.startRoom===r.id?' selected':'')+'>'+esc(r.name)+'</option>').join('');
     return '<div class="row"><div style="display:flex;gap:10px;align-items:center">'+stat(i)+'<div><div class="l">Do każdego pomieszczenia da się dojść</div><div class="h">'+(c?esc(results[i[0]]?.detail||'drzwiami albo przejściem'):'wyłączone')+'</div></div></div><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span class="h">od</span><select id="svReach">'+opt+'</select><span class="seg"><button data-reach="on" class="'+(c?'on':'')+'">tak</button><button data-reach="off" class="'+(c?'':'on')+'">bez sprawdzania</button></span></div></div>'}
@@ -74,12 +80,12 @@
 
   function renderSimple(){ensureCss();const main=$('main');if(!project){main.innerHTML='<div class="empty">Wczytaj definicję albo zacznij w module Pomieszczenia.</div>';return}
     const fls=D.floors(def()).filter(f=>roomsOf(f).length);if(!fls.includes(fl))fl=fls[0];const f=fl;
-    const shown=new Set();for(const t of ['minArea','maxArea','minRoomWidth','edge','reachableRooms','maxParts',...PAIR])conds().forEach((c,i)=>{if(c.type===t)shown.add(i)});conds().forEach((c,i)=>{if(c.type==='exteriorOpening'&&(c.edge||'any')==='any'&&(c.types||[]).includes('window'))shown.add(i)});
+    const shown=new Set();for(const t of ['minArea','maxArea','minRoomWidth','edge','reachableRooms','maxParts','maxSideGlazing',...PAIR])conds().forEach((c,i)=>{if(c.type===t)shown.add(i)});conds().forEach((c,i)=>{if(c.type==='exteriorOpening'&&(((c.edge||'any')==='any'&&(c.types||[]).includes('window'))||((c.types||[]).length===1&&c.types[0]==='hst')))shown.add(i)});
     const rest=conds().length-shown.size;
     main.innerHTML='<div class="sv"><div class="tabs">'+fls.map(x=>'<button class="tab'+(x===f?' on':'')+'" data-fl="'+x+'">'+esc(D.floorDef(def(),x).name||x)+'</button>').join('')+'</div>'+
       '<h2>Wielkość pomieszczeń</h2><p class="sub">„Minimum” to twarda granica, „docelowo” – metraż, do którego układ ma dążyć. Kliknij +, żeby ustawić; zejście do zera usuwa zasadę.</p>'+sizeCards(f)+
       '<h2>Co ma być obok siebie?</h2><p class="sub">„Drzwi / przejście” – muszą się łączyć, „obok” – wspólna ściana, „nie obok” – żadnej wspólnej ściany, „obojętne” – usuwa zasadę.</p>'+pairRows(f)+
-      '<h2>Strony świata i okna</h2><p class="sub">Od której strony pomieszczenie ma ścianę zewnętrzną i czy musi mieć okno.</p>'+lightRows(f)+
+      '<h2>Strony świata i okna</h2><p class="sub">Od której strony pomieszczenie ma ścianę zewnętrzną, czy musi mieć okno i czy chcesz przeszklenie (np. salon do ogrodu).</p>'+lightRows(f)+'<h2>Okna i nasłonecznienie</h2><p class="sub">Ile okien może wychodzić na daną stronę – np. mało od północy (mniej strat ciepła). „Wstaw drzwi i okna” w Układzie pomieszczeń się tego trzyma i i tak woli strony słoneczne dla pokoi.</p>'+sunRows(f)+
       '<h2>Dojście</h2>'+reachRow(f)+
       '<div class="more">Pozostałe warunki: <b>'+rest+'</b> (np. otwory od konkretnej strony, nakładanie się pięter, spójność). Wszystkie warunki z priorytetami zobaczysz w widoku zaawansowanym. <button class="tab" id="svAdv" style="margin-left:6px">Widok zaawansowany →</button></div></div>';
     main.querySelectorAll('[data-fl]').forEach(b=>b.onclick=()=>{fl=b.dataset.fl;renderSimple()});
@@ -88,6 +94,8 @@
     main.querySelectorAll('[data-pair]').forEach(b=>b.onclick=()=>{const [a,c]=b.dataset.pair.split('|');setPair(f,a,c,b.dataset.v)});
     main.querySelectorAll('[data-side]').forEach(b=>b.onclick=()=>{const [s,id]=b.dataset.side.split('|');toggleSide(f,id,s)});
     main.querySelectorAll('[data-win]').forEach(b=>b.onclick=()=>toggleWin(f,b.dataset.win));
+    main.querySelectorAll('[data-glass]').forEach(b=>b.onclick=()=>toggleGlass(f,b.dataset.glass));
+    main.querySelectorAll('[data-sun]').forEach(b=>b.onclick=()=>{const [sd,v]=b.dataset.sun.split('|');setSun(f,sd,v)});
     main.querySelectorAll('[data-reach]').forEach(b=>b.onclick=()=>setReach(f,b.dataset.reach==='on',$('svReach').value));
     const sr=$('svReach');if(sr)sr.onchange=()=>{if(findIdx(c=>c.type==='reachableRooms'&&c.floor===f).length)setReach(f,true,sr.value)};
     const ad=$('svAdd');if(ad)ad.onclick=()=>{const a=$('svA').value,b=$('svB').value;if(!a||!b||a===b)return;if(pairs(f).has(pairKey(a,b)))return;setPair(f,a,b,'next')};

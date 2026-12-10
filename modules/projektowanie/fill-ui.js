@@ -73,5 +73,5 @@
     B().setState(P.floor,nw.slice());close();B().renderAll()}
   function open(){if(!F){alert('Brak silnika układania.');return}if(!document.getElementById('fillCss')){const s=document.createElement('style');s.id='fillCss';s.textContent=css;document.head.appendChild(s)}
     res=null;sel=-1;close();box=document.createElement('div');box.id='fillDlg';box.innerHTML='<div class="fd"></div>';box.addEventListener('click',e=>{if(e.target===box&&!busy)close()});document.body.appendChild(box);stopReq=false;render()}
-  window.HouserFillUI={open};
+  window.HouserFillUI={open,css,draw:(cv,st,big)=>draw(cv,st,big)};
 })();
