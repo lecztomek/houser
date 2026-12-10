@@ -190,6 +190,14 @@
   // ile osobnych kawałków ma pomieszczenie (hol może mieć dwa prostokąty, nawet osobno)
   function comps(A,k){const W=compsW;let c=0;const seen=new Uint8Array(A.length);for(let i=0;i<A.length;i++){if(A[i]!==k||seen[i])continue;c++;const q=[i];seen[i]=1;while(q.length){const j=q.pop(),x=j%W;for(const o of [j-W,j+W,x>0?j-1:-1,x<W-1?j+1:-1])if(o>=0&&o<A.length&&!seen[o]&&A[o]===k){seen[o]=1;q.push(o)}}}return c}
   let compsW=1;
+  // opis warunku bez własnej nazwy (jak w Warunkach): nazwy pomieszczeń zamiast identyfikatorów
+  const SIDE_PL={north:'północy',east:'wschodu',south:'południa',west:'zachodu',any:'dowolnej strony'};
+  function condLabel(X,c){const nm=(id,f)=>(floorRooms(X.project,f||c.floor||X.f).find(r=>r.id===id)?.name)||id,m=v=>String(v).replace('.',',');
+    switch(c.type){case 'minArea':return nm(c.room)+' ≥ '+m(c.value)+' m²';case 'maxArea':return nm(c.room)+' ≤ '+m(c.value)+' m²';case 'minRoomWidth':return nm(c.room)+': szerokość ≥ '+m(c.meters)+' m';
+      case 'openingBetween':return nm(c.a)+' ↔ '+nm(c.b)+': '+((c.types||[]).includes('door')?'drzwi':'przejście')+' ≥ '+m(c.meters||.8)+' m';case 'adjacent':return nm(c.a)+' obok: '+nm(c.b);case 'notAdjacent':return nm(c.a)+' nie obok: '+nm(c.b);
+      case 'sharedEdgeMin':return nm(c.a)+' – '+nm(c.b)+': wspólna ściana ≥ '+m(c.meters)+' m';case 'edge':return nm(c.room)+' od '+(SIDE_PL[c.edge]||c.edge);case 'edgeLengthMin':return nm(c.room)+': ściana od '+(SIDE_PL[c.edge]||c.edge)+' ≥ '+m(c.meters)+' m';
+      case 'exteriorOpening':return nm(c.room)+': '+((c.types||[]).includes('door')?'drzwi zewnętrzne':(c.types||[]).includes('hst')&&!(c.types||[]).includes('window')?'przeszklenie':'okno')+' od '+(SIDE_PL[c.edge||'any']||c.edge)+' ≥ '+m(c.meters)+' m';
+      case 'reachableRooms':return 'Od: '+nm(c.startRoom)+' – dojście do każdego pomieszczenia';case 'overlapMin':return nm(c.upperRoom,c.upperFloor)+' nad: '+(c.lowerRooms||[]).map(id=>nm(id,c.lowerFloor)).join(', ');case 'maxParts':return nm(c.room)+': może mieć do '+c.value+' części';default:return c.type}}
   function score(X,A,full){condsOf(X);compsW=X.W;const {nMiss,types,ids,missing,code}=X,n=ids.length,K=X.CM,M=measure(X,A),{area,ext,sh,bb}=M;
     const shared=(a,b)=>a<0||b<0?0:(sh.get(a<b?a*512+b:b*512+a)||0)*K,C=id=>code.has(id)?code.get(id):-1;
     let pen=0;const notes=[],res=[],parts={};let p0=0;const part=name=>{parts[name]=(parts[name]||0)+pen-p0;p0=pen};
@@ -244,7 +252,7 @@
           let tu=0,ov=0;const lr=new Set(c.lowerRooms||[]);for(let i=0;i<A.length;i++)if(U(i)===c.upperRoom){tu++;if(lr.has(L(i)))ov++}ok=tu>0&&ov/tu>=+c.ratio;break}
         default:continue}
       if(!ok)pen+=w;
-      if(full)res.push({label:c.label||c.type,severity:c.severity,ok,detail:det,door:['openingBetween','exteriorOpening','reachableRooms'].includes(c.type)})}
+      if(full)res.push({label:c.label||condLabel(X,c),severity:c.severity,ok,detail:det,door:['openingBetween','exteriorOpening','reachableRooms'].includes(c.type)})}
     part('Warunki projektu');
     return {pen,notes,res,wall:M.wall,parts}}
 
