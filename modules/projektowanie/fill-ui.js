@@ -21,6 +21,8 @@
   const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
   const fmt=(v,d=1)=>Number(v).toFixed(d).replace('.',',');
   function project(){return B().payload()}
+  // poddasze: skosy (kratki poniżej 1,4 m) i okna dachowe zamiast okien w ścianie
+  function opt(){const b=B(),at=!!(b.attic&&b.attic());return {attic:at,low:at&&b.lowCells?b.lowCells():[]}}
   const P={get floor(){return B().floor()},get W(){return B().W()},get H(){return B().H()},get C2(){return B().cellM2()}};
   function color(id){return B().roomDef(id,P.floor)?.color||'#cbd5e1'}
   function draw(cv,st,big){const s=big?Math.max(4,Math.min(14,Math.floor(900/P.W))):Math.max(2,Math.floor(170/P.W));cv.width=P.W*s;cv.height=P.H*s;const c=cv.getContext('2d');c.fillStyle='#f8fafc';c.fillRect(0,0,cv.width,cv.height);
@@ -29,12 +31,12 @@
     if(big){c.fillStyle='#0f172a';c.font='600 '+Math.max(10,s*1.6)+'px system-ui';c.textAlign='center';const cnt={};for(let i=0;i<P.W*P.H;i++){const id=st[i];if(!id)continue;const q=cnt[id]||(cnt[id]=[0,0,0]);q[0]+=i%P.W;q[1]+=(i/P.W)|0;q[2]++}
       for(const [id,q] of Object.entries(cnt)){const d=B().roomDef(id,P.floor);if(!d||d.kind==='exteriorVoid')continue;c.fillText(d.name||id,(q[0]/q[2]+.5)*s,(q[1]/q[2]+.5)*s);c.font='400 '+Math.max(9,s*1.3)+'px system-ui';c.fillText(fmt(q[2]*P.C2)+' m²',(q[0]/q[2]+.5)*s,(q[1]/q[2]+.5)*s+s*1.9);c.font='600 '+Math.max(10,s*1.6)+'px system-ui'}}}
   function close(){stopReq=true;if(box){box.remove();box=null}}
-  function render(){if(!box)return;const pr=F.prepare(project(),P.floor),fd=box.querySelector('.fd');
+  function render(){if(!box)return;const pr=F.prepare(project(),P.floor,opt()),fd=box.querySelector('.fd');
     let h='<h2>'+esc(t('Dokończ układ'))+'</h2>';
     if(!pr.ok){fd.innerHTML=h+'<p class="sub">'+esc(t(pr.msg))+'</p><div class="row"><span></span><button id="fdClose">'+esc(t('Zamknij'))+'</button></div>';bind();return}
     h+='<p class="sub">'+esc(t('Twoje namalowane pomieszczenia zostają bez zmian. Kreator rozłoży w pustych kratkach te z listy, których jeszcze nie ma na rzucie – według warunków projektu. Drzwi i okna dobierzesz potem.'))+'</p>';
     h+='<div class="chips">'+pr.missing.map(r=>'<span class="chip"><span class="sw" style="background:'+esc(r.color||'#ccc')+'"></span>'+esc(r.name)+(r.type==='hol'?'':' · ~'+fmt(r.target,0)+' m²')+'</span>').join('')+'</div>';
-    h+='<div class="small" style="margin-bottom:6px">'+esc(t('Wolne miejsce'))+': '+fmt(pr.freeArea,1)+' m²</div>';
+    h+='<div class="small" style="margin-bottom:6px">'+esc(t('Wolne miejsce'))+': '+fmt(pr.freeArea,1)+' m²'+(pr.effArea<pr.freeArea-.01?' · '+esc(t('pod skosami poniżej 1,4 m'))+': '+fmt(pr.freeArea-pr.effArea,1)+' m² ('+esc(t('nie liczy się do metrażu'))+')':'')+'</div>';
     if(busy){h+='<div class="bar"><i id="fdBar"></i></div><div class="row"><span id="fdInfo" class="small"></span><button id="fdStop">'+esc(t('Wystarczy – pokaż wyniki'))+'</button></div><div class="big"><canvas id="fdLive"></canvas></div>';fd.innerHTML=h;bind();return}
     if(res&&res.results.length){h+='<div class="vars">'+res.results.map((x,i)=>'<div class="var'+(i===sel?' on':'')+'" data-v="'+i+'"><canvas></canvas><div class="m"><b class="'+(x.fails?'mid':'good')+'">'+fmt(x.score)+' / 10</b><span class="'+(x.fails?'bad':'good')+'">'+(x.hardN?(x.hardN-x.fails)+' / '+x.hardN:'✓')+'</span></div></div>').join('')+'</div>';
       if(sel>=0){const x=res.results[sel];h+='<div class="big"><canvas id="fdBig"></canvas></div>';
@@ -53,7 +55,7 @@
     box.querySelectorAll('[data-tm]').forEach(b=>b.onclick=()=>{tm=+b.dataset.tm;render()});
     box.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>{sel=+b.dataset.v;render()})}
   async function run(from){busy=true;stopReq=false;render();const p=project(),T0=Date.now();
-    const r=await F.search(p,P.floor,{timeMs:tm,from,stop:()=>stopReq,onProgress:i=>{if(!box)return;const b=box.querySelector('#fdBar');if(b)b.style.width=Math.min(100,i.t/i.tm*100)+'%';const inf=box.querySelector('#fdInfo');if(inf)inf.textContent=t('Sprawdzone układy')+': '+i.evals.toLocaleString()+' · '+t('próby')+': '+i.tries+' · '+Math.round(i.t/1000)+' s';
+    const r=await F.search(p,P.floor,{...opt(),timeMs:tm,from,stop:()=>stopReq,onProgress:i=>{if(!box)return;const b=box.querySelector('#fdBar');if(b)b.style.width=Math.min(100,i.t/i.tm*100)+'%';const inf=box.querySelector('#fdInfo');if(inf)inf.textContent=t('Sprawdzone układy')+': '+i.evals.toLocaleString()+' · '+t('próby')+': '+i.tries+' · '+Math.round(i.t/1000)+' s';
       const cv=box.querySelector('#fdLive');if(cv&&i.bestState)draw(cv,i.bestState,true)}});
     busy=false;res=r;sel=r.results.length?0:-1;render()}
   function apply(){const x=res.results[sel];if(!x)return;B().pushHistory();const old=B().state(P.floor),nw=x.state,ops=B().openings(P.floor);

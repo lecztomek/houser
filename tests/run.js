@@ -426,6 +426,12 @@ const base=JSON.parse(fs.readFileSync(path.join(ROOT,'examples','uklad-domu-v7.j
   PENDING.push(FL.search(p,'ground',{timeMs:3000,seed:3}).then(r=>{const x=r.results[0],st=p.state.ground;
    ok(r.ok&&r.results.length>=2&&x&&st.every((v,i)=>!v||x.state[i]===v)&&x.state.every(Boolean),'dokończ układ: namalowane kratki bez zmian, puste wypełnione ('+r.evals+' układów)');
    ok(pr.missing.every(m=>x.state.includes(m.id))&&x.hardN>10&&x.hardN-x.fails>=x.hardN*.7,'dokończ układ: każde brakujące pomieszczenie na rzucie, warunki projektu '+(x.hardN-x.fails)+'/'+x.hardN)}).catch(e=>ok(false,'dokończ układ: '+e.message)))}
+ // „Dokończ układ” na piętrze: tylko nad wnętrzem parteru, wejście od schodów, skosy poddasza nie liczą się do metrażu
+ {const FL=W.HouserFill,p0=W.HouserGrid.normalize(JSON.parse(require('fs').readFileSync(require('path').join(__dirname,'..','examples','dom-z-poddaszem.json'),'utf8')));
+  const p={...p0,state:{...p0.state,upper:p0.state.upper.map(v=>v==='schody'?v:null)}},g=p.grid,low=[];for(let i=0;i<g.width*g.height;i++)if(i%g.width<4)low.push(i);
+  const pr=FL.prepare(p,'upper',{low,attic:true}),pr0=FL.prepare(p,'upper');ok(pr.ok&&pr.missing.length===7&&pr.effArea<pr.freeArea&&pr0.effArea===pr0.freeArea&&pr.freeArea<=p0.state.ground.filter(Boolean).length*g.cellMeters**2+1e-6,'dokończ układ – piętro: wolne tylko nad parterem, skosy poza metrażem');
+  PENDING.push(FL.search(p,'upper',{timeMs:2500,seed:5,low,attic:true}).then(r=>{const x=r.results[0],ins=p0.state.ground.map(Boolean);
+   ok(r.ok&&x&&x.state.every((v,i)=>!v||ins[i])&&pr.missing.every(m=>x.state.includes(m.id))&&x.state.includes('schody'),'dokończ układ – piętro: wszystkie pomieszczenia, schody na miejscu, nic poza obrysem parteru')}).catch(e=>ok(false,'dokończ układ – piętro: '+e.message)))}
  // szukanie z limitem czasu: wiele prób, postęp, wyniki z różnych prób
  {const P=GN.program(W.HouserWizard.spec({mode:'rooms',storeys:'1'}));let prog=0;const t0=Date.now();
   PENDING.push(GN.search(P,{timeMs:4000,pop:30,polish:200,fixes:[{mirror:false},{mirror:true}],onProgress:()=>prog++}).then(r=>{ok(r.pool.length>=1&&r.evals>200&&prog>0&&Date.now()-t0<9000,'szukanie: '+r.tries+' prób, '+r.evals+' układów, postęp '+prog+'×');

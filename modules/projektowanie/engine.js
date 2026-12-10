@@ -6,29 +6,32 @@
   const RU=()=>global.HouserGenRules||null;
 
   // rodzaj pomieszczenia z nazwy albo id
-  const KINDS=[['wiatrolap',/wiatro|przedsion/],['hol',/hol|korytarz|komunikac|przej[sś]cie/],['garaz',/gara[zż]/],['salon',/salon|dzienny|living/],['jadalnia',/jadal/],
+  const KINDS=[['schody',/schod|klatk/],['wiatrolap',/wiatro|przedsion/],['hol',/hol|korytarz|komunikac|przej[sś]cie/],['garaz',/gara[zż]/],['salon',/salon|dzienny|living/],['jadalnia',/jadal/],
     ['kuchnia',/kuchn|aneks/],['spizarnia',/spi[zż]ar/],['garderoba',/garder/],['lazienka',/[lł]azien|kapiel/],['wc',/\bwc\b|toalet|^wc/],['pralnia',/praln/],
     ['tech',/tech|kot[lł]own|gospodar|schowek|magazyn/],['gabinet',/gabinet|biur|pracown/],['gosc',/go[sś][cć]|go[sś]cin/],['sypialnia',/sypial|pok[oó]j|dziec|syp/]];
   function kindOf(r){const s=((r.name||'')+' '+(r.id||'')).toLowerCase();for(const [k,re] of KINDS)if(re.test(s))return k;return 'inne'}
   const AREA={salon:30,jadalnia:11,kuchnia:11,spizarnia:3.5,sypialnia:12.5,lazienka:6.5,wc:2.5,garderoba:5,gabinet:10,gosc:11,pralnia:4.5,tech:5,wiatrolap:5,garaz:20,inne:9,hol:0};
-  const PASS=new Set(['hol','wiatrolap','salon','kuchnia','jadalnia']);
+  const PASS=new Set(['hol','wiatrolap','salon','kuchnia','jadalnia','schody']);
   const HAB=new Set(['salon','kuchnia','sypialnia','gabinet','gosc','jadalnia']);
   const MINW={salon:3.6,kuchnia:2.4,jadalnia:2.8,sypialnia:2.7,gabinet:2.4,gosc:2.6,lazienka:1.8,wc:1.2,garderoba:1.4,spizarnia:1.0,pralnia:1.5,tech:1.5,wiatrolap:1.5,garaz:3.0,hol:1.0,inne:1.5};
   // skąd się wchodzi (pierwszy pasujący sąsiad wystarczy)
-  const FROM={sypialnia:['hol','wiatrolap'],lazienka:['hol','wiatrolap','sypialnia'],wc:['hol','wiatrolap'],garderoba:['sypialnia','hol'],spizarnia:['kuchnia','hol','salon'],
+  const FROM={sypialnia:['hol','wiatrolap','schody'],lazienka:['hol','wiatrolap','sypialnia','schody'],wc:['hol','wiatrolap'],garderoba:['sypialnia','hol'],spizarnia:['kuchnia','hol','salon'],
     pralnia:['hol','tech','garaz','lazienka'],tech:['hol','garaz','wiatrolap','kuchnia'],gabinet:['hol','salon','wiatrolap'],gosc:['hol','wiatrolap'],garaz:['tech','hol','wiatrolap','pralnia'],
-    salon:['hol','wiatrolap','kuchnia','jadalnia'],kuchnia:['hol','salon','jadalnia','wiatrolap'],jadalnia:['salon','kuchnia','hol'],inne:['hol','salon','wiatrolap'],hol:['wiatrolap','hol','salon'],wiatrolap:[]};
+    salon:['hol','wiatrolap','kuchnia','jadalnia'],kuchnia:['hol','salon','jadalnia','wiatrolap'],jadalnia:['salon','kuchnia','hol'],inne:['hol','salon','wiatrolap'],hol:['wiatrolap','hol','salon','schody'],wiatrolap:[],schody:[]};
 
   function floorRooms(project,f){return project.definitionSnapshot?.floors?.[f]?.rooms||[]}
 
-  function prepare(project,f){
+  // kondygnacja niżej: kratka wolna tylko nad jej wnętrzem; opts.low – kratki poniżej 1,4 m (skosy poddasza), nie liczą się do metrażu
+  function insideMask(project,f){const fo=project.definitionSnapshot?.floorOrder||Object.keys(project.state||{}),i=fo.indexOf(f);if(i<=0)return null;const lo=fo[i-1],st=project.state?.[lo]||[],defs=floorRooms(project,lo),kind=Object.fromEntries(defs.map(r=>[r.id,r.kind||'room']));return st.map(v=>!!v&&kind[v]!=='exteriorVoid')}
+  function prepare(project,f,opts){opts=opts||{};
     const g=project.grid||project.definitionSnapshot.grid,W=g.width,H=g.height,CM=Number(g.cellMeters),C2=CM*CM;
     const defs=floorRooms(project,f),st=project.state?.[f]||[];
     const kindById=Object.fromEntries(defs.map(r=>[r.id,r.kind||'room']));
     const count={};for(const v of st)if(v)count[v]=(count[v]||0)+1;
-    let free=0;for(let i=0;i<W*H;i++)if(!st[i])free++;
+    const inside=insideMask(project,f),low=new Uint8Array(W*H);for(const i of opts.low||[])low[i]=1;
+    let free=0,lowN=0;for(let i=0;i<W*H;i++)if(!st[i]&&(!inside||inside[i])){free++;if(low[i])lowN++}
     const missing=defs.filter(r=>(r.kind||'room')==='room'&&!count[r.id]).map(r=>({id:r.id,name:r.name||r.id,color:r.color,type:kindOf(r)}));
-    const out={W,H,CM,C2,f,free,freeArea:free*C2,missing,locked:Object.keys(count).filter(k=>kindById[k]!=='exteriorVoid')};
+    const out={W,H,CM,C2,f,free,freeArea:free*C2,effArea:(free-lowN)*C2,inside,low,missing,locked:Object.keys(count).filter(k=>kindById[k]!=='exteriorVoid')};
     if(!free)return {...out,ok:false,msg:'Na tym piętrze nie ma pustych kratek – zostaw puste miejsce (gumka pól), które kreator ma wypełnić.'};
     if(!missing.length)return {...out,ok:false,msg:'Wszystkie pomieszczenia z listy są już namalowane – dodaj na liście te, które kreator ma rozłożyć.'};
     // docelowe metraże: z warunków projektu, inaczej typowe; potem dopasowane do wolnego miejsca (hol bierze resztę)
@@ -36,8 +39,8 @@
     const hall=missing.find(r=>r.type==='hol');
     for(const r of missing){let t=AREA[r.type]??9;const mn=conds.find(c=>c.type==='minArea'&&c.room===r.id),mx=conds.find(c=>c.type==='maxArea'&&c.room===r.id);
       r.min=mn?+mn.value:0;r.max=mx?+mx.value:Infinity;if(mn)t=Math.max(t,r.min*1.05);if(mx)t=Math.min(t,r.max*.95);r.target=t}
-    const rooms=missing.filter(r=>r!==hall),sum=rooms.reduce((a,r)=>a+r.target,0),room=out.freeArea*(hall?.84:.97);
-    const k=sum>0?room/sum:1;for(const r of rooms){r.target=Math.max(r.min||0,Math.min(r.max,r.target*k))}if(hall)hall.target=out.freeArea-rooms.reduce((a,r)=>a+r.target,0);
+    const rooms=missing.filter(r=>r!==hall),sum=rooms.reduce((a,r)=>a+r.target,0),room=out.effArea*(hall?.84:.97);
+    const k=sum>0?room/sum:1;for(const r of rooms){r.target=Math.max(r.min||0,Math.min(r.max,r.target*k))}if(hall)hall.target=Math.max(0,out.effArea-rooms.reduce((a,r)=>a+r.target,0));
     return {...out,ok:true,hall:hall?.id||null}}
 
   // ---------- budowa z genomu
@@ -46,14 +49,14 @@
     if(R()<p&&m.s.length>1){const i=Math.floor(R()*m.s.length),j=Math.floor(R()*m.s.length);[m.s[i],m.s[j]]=[m.s[j],m.s[i]]}return m}
   function cross(a,b,R){return {s:a.s.map((q,i)=>(R()<.5?q:b.s[i]).slice()),o:a.o.map((v,i)=>R()<.5?v:b.o[i]),a:a.a.map((v,i)=>R()<.5?v:b.a[i]),h:R()<.5?(a.h||[]).slice():(b.h||[]).slice()}}
 
-  function makeCtx(project,f){const pr=prepare(project,f);if(!pr.ok)return pr;const {W,H}=pr,st=project.state[f];
+  function makeCtx(project,f,opts){const pr=prepare(project,f,opts);if(!pr.ok)return pr;const {W,H}=pr,st=project.state[f];
     const ids=[],code=new Map(),A0=new Int16Array(W*H);const defs=floorRooms(project,f),kindById=Object.fromEntries(defs.map(r=>[r.id,r.kind||'room']));
     const typeOf={};for(const r of defs)typeOf[r.id]=kindOf(r);
     for(const r of pr.missing){code.set(r.id,ids.length);ids.push(r.id)}const nMiss=ids.length;
-    for(let i=0;i<W*H;i++){const v=st[i];if(!v){A0[i]=-1;continue}if(kindById[v]==='exteriorVoid'||!kindById[v]){A0[i]=-2;continue}if(!code.has(v)){code.set(v,ids.length);ids.push(v)}A0[i]=code.get(v)}
+    for(let i=0;i<W*H;i++){const v=st[i];if(!v){A0[i]=pr.inside&&!pr.inside[i]?-2:-1;continue}if(kindById[v]==='exteriorVoid'||!kindById[v]){A0[i]=-2;continue}if(!code.has(v)){code.set(v,ids.length);ids.push(v)}A0[i]=code.get(v)}
     const freeCells=[];for(let i=0;i<W*H;i++)if(A0[i]===-1)freeCells.push(i);
     const types=ids.map(id=>typeOf[id]||'inne'),hallK=pr.hall?code.get(pr.hall):-1;
-    return {...pr,ids,code,A0,freeCells,nMiss,types,hallK,project}}
+    return {...pr,ids,code,A0,freeCells,nMiss,types,hallK,project,opts:opts||{}}}
 
   function build(X,g){const {W,H,A0,nMiss,freeCells,hallK,missing}=X,A=A0.slice(),n=nMiss;
     const tgt=missing.map(r=>Math.round(r.target/X.C2)),rect=[],cnt=new Array(n).fill(0);
@@ -61,7 +64,7 @@
     const near=i=>{if(isFree(i))return i;const x0=i%W,y0=(i/W)|0,R=Math.max(W,H);for(let r=1;r<R;r++){for(let d=-r;d<=r;d++){for(const [x,y] of [[x0+d,y0-r],[x0+d,y0+r],[x0-r,y0+d],[x0+r,y0+d]])if(x>=0&&y>=0&&x<W&&y<H&&A[y*W+x]===-1)return y*W+x}}return -1};
     const order=[...Array(n).keys()].filter(k=>k!==hallK).sort((p,q)=>g.o[p]-g.o[q]);
     // korytarz (hol) najpierw: od wejścia (wiatrołap / namalowany hol), kierunek i długość z genomu, opcjonalna odnoga
-    if(hallK>=0&&g.h){const h=g.h,wc=Math.max(2,Math.round(1.25/X.CM)),entryK=X.types.findIndex((t,k)=>k>=n&&(t==='wiatrolap'||t==='hol'));const anchors=[];
+    if(hallK>=0&&g.h){const h=g.h,wc=Math.max(2,Math.round(1.25/X.CM)),entryK=[...X.types.keys()].filter(k=>k>=n).sort((p,q)=>['wiatrolap','schody','hol'].indexOf(X.types[p])-['wiatrolap','schody','hol'].indexOf(X.types[q])).find(k=>['wiatrolap','schody','hol'].includes(X.types[k]))??-1;const anchors=[];
       if(entryK>=0){for(const i of freeCells){const x=i%W;if([i-W,i+W,x>0?i-1:-1,x<W-1?i+1:-1].some(j=>j>=0&&j<A.length&&A0[j]===entryK))anchors.push(i)}}
       const a0=anchors.length?anchors[Math.floor(h[0]*anchors.length)]:near(Math.min(H-1,Math.floor(g.s[hallK][1]*H))*W+Math.min(W-1,Math.floor(g.s[hallK][0]*W)));
       const seg=(x,y,dx,dy,len)=>{let made=0,end=[x,y];for(let t=0;t<len;t++){const cx=x+dx*t,cy=y+dy*t,cells=[];for(let u=0;u<wc;u++){const px=cx+(dy?u-(wc>>1):0),py=cy+(dx?u-(wc>>1):0);if(px<0||py<0||px>=W||py>=H)break;cells.push(py*W+px)}
@@ -119,19 +122,21 @@
   function score(X,A,full){condsOf(X);const {nMiss,types,ids,missing,code}=X,n=ids.length,K=X.CM,M=measure(X,A),{area,ext,sh,bb}=M;
     const shared=(a,b)=>a<0||b<0?0:(sh.get(a<b?a*512+b:b*512+a)||0)*K,C=id=>code.has(id)?code.get(id):-1;
     let pen=0;const notes=[],res=[];
-    for(let k=0;k<nMiss;k++){const r=missing[k],t=types[k],a=area[k]*X.C2;if(!a){pen+=30;notes.push(r.name+': brak miejsca');continue}
+    const lowIn=new Array(nMiss).fill(0);if(X.opts&&X.opts.low&&X.opts.low.length)for(let i=0;i<A.length;i++){const k=A[i];if(k>=0&&k<nMiss&&X.low[i])lowIn[k]++}
+    for(let k=0;k<nMiss;k++){const r=missing[k],t=types[k],a=(area[k]-lowIn[k])*X.C2;if(area[k]&&lowIn[k]/area[k]>.45&&HAB.has(t)){pen+=4;notes.push(r.name+': w większości pod skosem')}if(!area[k]){pen+=30;notes.push(r.name+': brak miejsca');continue}
       if(t!=='hol'){const dev=(a-r.target)/r.target;if(Math.abs(dev)>.12)pen+=Math.min(8,(Math.abs(dev)-.12)*10)}
       const b=bb[k],bw=(b[2]-b[0]+1),bh=(b[3]-b[1]+1),fill=area[k]/(bw*bh),ar=Math.max(bw,bh)/Math.min(bw,bh);
       if(t!=='hol'){if(fill<.9)pen+=(.9-fill)*12;if(ar>2.2)pen+=(ar-2.2)*2}
       const wd=width(X,A,k,bb)*K;if(wd<MINW[t]-.01){pen+=Math.min(8,2+(MINW[t]-wd)*3);notes.push(r.name+': za wąski ('+wd.toFixed(2)+' m)')}
-      if(HAB.has(t)&&ext[k].any*K<1.2){pen+=6;notes.push(r.name+': bez ściany zewnętrznej (okno)')}}
+      if(HAB.has(t)&&!(X.opts&&X.opts.attic)&&ext[k].any*K<1.2){pen+=6;notes.push(r.name+': bez ściany zewnętrznej (okno)')}}
     // dojście od wejścia przez pomieszczenia przechodnie (wspólna ściana min. 0,8 m = miejsce na drzwi)
-    const isPass=k=>PASS.has(types[k]),all=[...Array(n).keys()],entry=all.filter(k=>types[k]==='wiatrolap'),start=entry.length?entry:all.filter(k=>types[k]==='hol');
+    const isPass=k=>PASS.has(types[k]),all=[...Array(n).keys()],entry=all.filter(k=>types[k]==='wiatrolap'||types[k]==='schody'),start=entry.length?entry:all.filter(k=>types[k]==='hol');
     const reach=st=>{const seen=new Set(st),q=[...st];while(q.length){const k=q.pop();if(!isPass(k)&&!st.includes(k))continue;for(let o=0;o<n;o++)if(!seen.has(o)&&shared(k,o)>=.8){seen.add(o);q.push(o)}}return seen};
     const seen=reach(start);
     for(let k=0;k<nMiss;k++){if(!area[k]||!start.length)continue;const via=FROM[types[k]]||[];
       const okFrom=!via.length||all.some(o=>o!==k&&via.includes(types[o])&&shared(k,o)>=.8&&seen.has(o));
       if(!seen.has(k)||!okFrom){pen+=8;notes.push(missing[k].name+': brak dojścia')}}
+    for(let k=0;k<nMiss;k++)if(types[k]==='hol'&&ext[k].any*K>3){pen+=Math.min(6,(ext[k].any*K-3)*.4);notes.push(missing[k].name+': zabiera ścianę zewnętrzną')}
     const tot=area.reduce((a,b)=>a+b,0),hallA=types.reduce((s,t,k)=>s+(t==='hol'&&k<nMiss?area[k]:0),0);
     if(tot&&hallA/tot>.18){pen+=(hallA/tot-.18)*40;notes.push('hol za duży ('+Math.round(hallA/tot*100)+'%)')}
     // warunki projektu, które dotyczą rozkładanych pomieszczeń
@@ -158,7 +163,7 @@
 
   function rng(seed){let s=seed>>>0||1;return ()=>{s^=s<<13;s>>>=0;s^=s>>17;s^=s<<5;s>>>=0;return s/4294967296}}
 
-  async function search(project,f,opts){opts=opts||{};const X=makeCtx(project,f);if(!X.ok)return {ok:false,msg:X.msg,results:[]};
+  async function search(project,f,opts){opts=opts||{};const X=makeCtx(project,f,opts);if(!X.ok)return {ok:false,msg:X.msg,results:[]};
     const tm=opts.timeMs||20000,T0=Date.now(),R=rng(opts.seed||Date.now()),n=X.nMiss,pop=opts.pop||40;let evals=0,tries=0,last=0;const pool=[];
     const ev=g=>{const A=build(X,g),s=score(X,A);evals++;return {g,A,pen:s.pen,notes:s.notes}};
     let live=null;const toState=A=>Array.from(A,(k,i)=>k===-2?project.state[f][i]:k<0?null:X.ids[k]);
@@ -173,5 +178,5 @@
     const pick=[];for(const x of top){x.c=cent(X,x.A);if(pick.length<(opts.n||5)&&x.pen<=lim&&pick.every(p=>diff(p.c,x.c)>=.08))pick.push(x)}for(const x of top)if(pick.length<(opts.n||5)&&!pick.includes(x))pick.push(x);
     return {ok:true,evals,tries,t:Date.now()-T0,missing:X.missing,results:pick.map(x=>({g:x.g,pen:x.pen,score:x.score,notes:x.notes,fails:x.fails,hardN:x.check.hardN,res:x.check.res,state:Array.from(x.A,(k,i)=>k===-2?project.state[f][i]:k<0?null:X.ids[k])}))}}
 
-  global.HouserFill={prepare,search,kindOf,build:(p,f,g)=>{const X=makeCtx(p,f);return X.ok?build(X,g):null},score:(p,f,A)=>score(makeCtx(p,f),A)};
+  global.HouserFill={prepare,search,kindOf,build:(p,f,g,o)=>{const X=makeCtx(p,f,o);return X.ok?build(X,g):null},score:(p,f,A,o)=>score(makeCtx(p,f,o),A)};
 })(typeof window!=='undefined'?window:globalThis);
