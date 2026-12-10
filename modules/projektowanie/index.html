@@ -400,7 +400,9 @@ function renderWalls(){const PW={walls:extraProjectFields.walls||{},structure:{w
     a=A==null?null:state[floor][A],b=B==null?null:state[floor][B],ia=isIn(A),ib=isIn(B),t=ws[k],co=edgeCoords(k);
     if(t==='none'){if(ia||ib)edgeSvg.appendChild(svgLine(co.x1,co.y1,co.x2,co.y2,{class:'edgeVisual',stroke:'#94a3b8','stroke-width':'1.5','stroke-dasharray':'3 3'}));continue}
     if(t){const T=HouserWalls.TYPES[t];edgeSvg.appendChild(svgLine(co.x1,co.y1,co.x2,co.y2,{class:'edgeVisual wallLine',stroke:T.color,'stroke-width':String(Math.max(2.5,T.t*sc)),'stroke-linecap':'square'}));continue}
-    if(!ia&&!ib)continue;if(ia&&ib&&a===b)continue; // domyślna ściana: granica pomieszczeń albo obrys
+    if(!ia&&!ib)continue;if(ia&&ib&&a===b)continue;
+    // kratka jeszcze nienamalowana (w obrysie) to nie zewnątrz – bez ściany, tylko cienka kreska; ściana zewnętrzna tylko przy krawędzi siatki albo wnęce zewnętrznej
+    const empty=i=>i!=null&&!state[floor][i];if((!ia&&empty(A))||(!ib&&empty(B))){edgeSvg.appendChild(svgLine(co.x1,co.y1,co.x2,co.y2,{class:'edgeVisual',stroke:'#64748b','stroke-opacity':'.55','stroke-width':'1'}));continue}
     const ext=!ia||!ib;edgeSvg.appendChild(svgLine(co.x1,co.y1,co.x2,co.y2,{class:'edgeVisual wallLine',stroke:ext?'#1e293b':'#475569','stroke-opacity':ext?'.85':'.7','stroke-width':String(Math.max(ext?3:1.5,(ext?tEx:tIn)*sc*.8)),'stroke-linecap':'square'}))}}
 function renderEdgeOverlay(){edgeSvg.innerHTML='';setupOverlay(edgeSvg);edgeSvg.classList.toggle('active',EDGE_MODES.includes(mode));edgeSvg.classList.toggle('hiddenLayer',!visibility.openings&&!['wall','eraseWall'].includes(mode));renderWalls();if(!visibility.openings&&!['wall','eraseWall'].includes(mode))return;for(const k of allEdgeKeys()){const co=edgeCoords(k),op=openings[floor][k];if(op){const td=openingTypeDef(op),valid=canPlaceType(floor,k,op);if(op==='glass'){edgeSvg.appendChild(svgLine(co.x1,co.y1,co.x2,co.y2,{class:'edgeVisual'+(valid?'':' edgeInvalid'),stroke:'#e0f2fe','stroke-width':'8'}));edgeSvg.appendChild(svgLine(co.x1,co.y1,co.x2,co.y2,{class:'edgeVisual',stroke:td?.color||'#0ea5e9','stroke-width':'3'}));}else if(op==='opening'){edgeSvg.appendChild(svgLine(co.x1,co.y1,co.x2,co.y2,{class:'edgeVisual',stroke:'#fff','stroke-width':'8'}));edgeSvg.appendChild(svgLine(co.x1,co.y1,co.x2,co.y2,{class:'edgeVisual'+(valid?'':' edgeInvalid'),stroke:valid?td.color:'#dc2626','stroke-width':'3','stroke-dasharray':'5 4'}));}else edgeSvg.appendChild(svgLine(co.x1,co.y1,co.x2,co.y2,{class:'edgeVisual'+(valid?'':' edgeInvalid'),stroke:valid?td.color:'#dc2626','stroke-width':op==='hst'?'8':'6'}));}
   if(EDGE_MODES.includes(mode)){const hit=svgLine(co.x1,co.y1,co.x2,co.y2,{class:'edgeHit',stroke:'rgba(17,24,39,0)','stroke-width':String(Math.max(6,Math.min(14,Math.round(PX*.5))))});hit.dataset.edge=k;const candidate=mode==='eraseOpening'?!!op:mode==='eraseWall'?!!wallsOf(floor)[k]:mode==='wall'?true:canPlaceType(floor,k,edgeTool);hit.style.cursor=candidate?'crosshair':'not-allowed';edgeSvg.appendChild(hit);}}
@@ -501,9 +503,10 @@ function renderAfterOutdoorEdit(){renderOutdoorOverlay();renderOutdoorPanel();sa
 let BRUSH_M=(()=>{try{return +localStorage.getItem('houser:brush-m')||.5}catch(_){return .5}})();
 function brushM(){return Math.max(BRUSH_M,CELL_M||.25)}
 function brushCells(){return Math.max(1,Math.round(brushM()/(CELL_M||.25)))}
-function setBrushSize(m){BRUSH_M=m;try{localStorage.setItem('houser:brush-m',String(m))}catch(_){}renderSizeBar()}
+// jedna wielkość kratki: pędzel maluje dokładnie jedną kratkę i takie kratki widać na rzucie
+function setBrushSize(m){BRUSH_M=m;VIEW_M=m;try{localStorage.setItem('houser:brush-m',String(m));localStorage.setItem('houser:grid-view-m',String(m))}catch(_){}renderPlan();renderSizeBar()}
 // siatka widoku: co ile metrów rysować linie na rzucie (dane domu są zawsze w kratkach 0,25 m)
-let VIEW_M=(()=>{try{return +localStorage.getItem('houser:grid-view-m')||.5}catch(_){return .5}})();
+let VIEW_M=BRUSH_M;
 function viewCells(){return Math.max(1,Math.round(Math.max(VIEW_M,CELL_M||.25)/(CELL_M||.25)))}
 function setViewGrid(m){VIEW_M=m;try{localStorage.setItem('houser:grid-view-m',String(m))}catch(_){}renderPlan();renderSizeBar()}
 const SIZES=[1,.5,.25],mTxt=m=>String(m).replace('.',',')+' m';
@@ -513,13 +516,12 @@ function renderSizeBar(){const bar=$('sizeBar');if(!bar)return;bar.innerHTML='';
   if(mode==='wall'||mode==='eraseWall'){const g=document.createElement('span');g.className='sizeGrp';g.innerHTML='<b>Ściana</b>';
     for(const id of HouserWalls.ORDER){const T=HouserWalls.TYPES[id],b=document.createElement('button');b.type='button';b.textContent=T.short;b.title=T.name;b.className=mode==='wall'&&wallTool===id?'active':'';b.addEventListener('click',()=>{wallTool=id;setMode('wall',id)});g.appendChild(b)}
     const e=document.createElement('button');e.type='button';e.textContent='Gumka ścian';e.title='Przywraca ścianę domyślną (usuwa narysowaną)';e.className=mode==='eraseWall'?'active':'';e.addEventListener('click',()=>setMode('eraseWall'));g.appendChild(e);bar.appendChild(g)}
-  grp('Pędzel',brushM(),setBrushSize,paint?'Wielkość pędzla przy malowaniu pomieszczeń i gumce':'Pędzel działa w trybie Pomieszczenia i Gumka pól',!paint);
-  grp('Siatka widoku',Math.max(VIEW_M,CELL_M||.25),setViewGrid,'Co ile metrów rysowane są linie siatki na rzucie (dom jest zawsze zapisany w kratkach 0,25 m)')}
+  grp('Kratka',brushM(),setBrushSize,'Wielkość kratki: tyle maluje pędzel i gumka, takie kratki widać na rzucie (dom jest zapisany co 0,25 m)',false)}
 // pędzel n × n kratek, wyśrodkowany na kratce pod kursorem
 // pędzel n × n kratek wyrównany do siatki pędzla (1 m pędzel = pola 1 × 1 m, nie „pływa” co 0,25 m)
 function brushBlock(i){const n=brushCells();return {n,x0:Math.floor((i%W)/n)*n,y0:Math.floor(Math.floor(i/W)/n)*n}}
 function paintIndex(i,useErase){const n=(mode==='room'||mode==='eraseRoom')?brushCells():1;if(n>1){const {x0,y0}=brushBlock(i);let ch=false;for(let y=y0;y<y0+n;y++)for(let x=x0;x<x0+n;x++)if(x>=0&&y>=0&&x<W&&y<H&&paintOne(y*W+x,useErase,true))ch=true;if(ch)renderAfterBaseEdit();return}paintOne(i,useErase)}
-function paintOne(i,useErase,batch){if(mode==='chimney'||mode==='eraseChimney'){const erase=mode==='eraseChimney'||useErase;if(erase){if(!chimney.has(i))return;chimney.delete(i);}else{if(chimney.has(i))return;chimney.add(i);}renderAfterBaseEdit();return;}const value=useErase?null:brush;if(state[floor][i]===value)return;state[floor][i]=value;refreshCell(i);if(!batch)renderAfterBaseEdit();return true;}
+function paintOne(i,useErase,batch){if(mode==='chimney'||mode==='eraseChimney'){const erase=mode==='eraseChimney'||useErase;if(erase){if(!chimney.has(i))return;chimney.delete(i);}else{if(chimney.has(i))return;chimney.add(i);}renderAfterBaseEdit();return;}const value=useErase?null:brush;if(state[floor][i]===value)return;{const cur=state[floor][i],voidBrush=brush&&isExteriorVoid(floor,brush);if(cur&&isExteriorVoid(floor,cur)&&!voidBrush)return}state[floor][i]=value;refreshCell(i);if(!batch)renderAfterBaseEdit();return true;}
 function showGhost(e){const gh=$('brushGhost');if(!gh)return;const cell=['room','eraseRoom'].includes(mode)&&brushCells()>1?cellFromPointer(e):null;if(!cell||!plan.contains(cell)){gh.style.display='none';return}
   const {n,x0,y0}=brushBlock(Number(cell.dataset.i)),w=Math.min(n,W-x0),h=Math.min(n,H-y0);gh.style.display='block';gh.style.left=(plan.offsetLeft+2+x0*PX)+'px';gh.style.top=(plan.offsetTop+2+y0*PX)+'px';gh.style.width=(w*PX)+'px';gh.style.height=(h*PX)+'px';gh.style.borderColor=mode==='eraseRoom'?'#dc2626':'#2563eb'}
 plan.addEventListener('pointerleave',()=>{const gh=$('brushGhost');if(gh)gh.style.display='none'});
@@ -539,9 +541,16 @@ function pointMeters(e){const r=furnitureSvg.getBoundingClientRect(),sx=(e.clien
 function furnitureById(id){return(furniture[floor]||[]).find(x=>x.id===id)||null;}
 function normalizeFurnitureRect(a,b){const x=Math.min(a.x,b.x),y=Math.min(a.y,b.y),w=Math.max(SNAP_M,Math.abs(a.x-b.x)),h=Math.max(SNAP_M,Math.abs(a.y-b.y));return{x:snap(x),y:snap(y),w:snap(w),h:snap(h)};}
 
-plan.addEventListener('pointerdown',e=>{if(!definition||!['room','eraseRoom','chimney','eraseChimney'].includes(mode))return;const cell=e.target.closest('.cell');if(!cell)return;e.preventDefault();pushHistory();painting=true;dragErase=mode==='eraseRoom'||mode==='eraseChimney'||e.button===2;paintIndex(Number(cell.dataset.i),dragErase);try{plan.setPointerCapture(e.pointerId);}catch(_){}});
-plan.addEventListener('pointermove',e=>{showGhost(e);if(!painting||!['room','eraseRoom','chimney','eraseChimney'].includes(mode))return;const cell=cellFromPointer(e);if(cell&&plan.contains(cell))paintIndex(Number(cell.dataset.i),dragErase);});
-plan.addEventListener('pointerup',()=>{painting=false;});plan.addEventListener('pointercancel',()=>{painting=false;});plan.addEventListener('contextmenu',e=>e.preventDefault());
+plan.addEventListener('pointerdown',e=>{if(!definition||!['room','eraseRoom','chimney','eraseChimney'].includes(mode))return;const cell=e.target.closest('.cell');if(!cell)return;e.preventDefault();pushHistory();painting=true;dragErase=mode==='eraseRoom'||mode==='eraseChimney'||e.button===2;lastPaint=Number(cell.dataset.i);paintIndex(lastPaint,dragErase);try{plan.setPointerCapture(e.pointerId);}catch(_){}});
+// malowanie przeciągnięciem: wszystkie kratki na odcinku od poprzedniej (szybki ruch nie zostawia dziur); pełne odświeżenie raz na koniec
+let lastPaint=null,paintDirty=false;
+function paintLineTo(i,erase){const n=(mode==='room'||mode==='eraseRoom')?brushCells():1,x1=i%W,y1=Math.floor(i/W),x0=lastPaint==null?x1:lastPaint%W,y0=lastPaint==null?y1:Math.floor(lastPaint/W),steps=Math.max(Math.abs(x1-x0),Math.abs(y1-y0),1);
+  for(let s=0;s<=steps;s++){const x=Math.round(x0+(x1-x0)*s/steps),y=Math.round(y0+(y1-y0)*s/steps);if(mode==='chimney'||mode==='eraseChimney'){paintIndex(y*W+x,erase);continue}
+    if(n>1){const {x0:bx,y0:by}=brushBlock(y*W+x);for(let yy=by;yy<by+n;yy++)for(let xx=bx;xx<bx+n;xx++)if(xx<W&&yy<H&&paintOne(yy*W+xx,erase,true))paintDirty=true}else if(paintOne(y*W+x,erase,true))paintDirty=true}
+  lastPaint=i;if(paintDirty)renderEdgeOverlay()}
+function paintEnd(){if(painting&&paintDirty)renderAfterBaseEdit();painting=false;lastPaint=null;paintDirty=false}
+plan.addEventListener('pointermove',e=>{showGhost(e);if(!painting||!['room','eraseRoom','chimney','eraseChimney'].includes(mode))return;const cell=cellFromPointer(e);if(cell&&plan.contains(cell))paintLineTo(Number(cell.dataset.i),dragErase);});
+plan.addEventListener('pointerup',paintEnd);plan.addEventListener('pointercancel',paintEnd);plan.addEventListener('contextmenu',e=>e.preventDefault());
 edgeSvg.addEventListener('pointerdown',e=>{if(!definition||!EDGE_MODES.includes(mode))return;const k=edgeKeyAt(e);if(!k)return;e.preventDefault();pushHistory();painting=true;edgeLast={x:e.clientX,y:e.clientY};dragErase=mode==='eraseOpening'||mode==='eraseWall'||e.button===2;editEdge(k,dragErase);try{edgeSvg.setPointerCapture(e.pointerId);}catch(_){}});
 let edgeLast=null;
 edgeSvg.addEventListener('pointermove',e=>{if(!painting||!EDGE_MODES.includes(mode))return;const dx=e.clientX-(edgeLast?.x??e.clientX),dy=e.clientY-(edgeLast?.y??e.clientY);if(Math.hypot(dx,dy)<PX*.3)return;edgeLast={x:e.clientX,y:e.clientY};const k=edgeKeyAt(e,Math.abs(dx)>=Math.abs(dy)?'h':'v');if(k)editEdge(k,dragErase);});edgeSvg.addEventListener('pointerup',()=>{painting=false;});edgeSvg.addEventListener('pointercancel',()=>{painting=false;});edgeSvg.addEventListener('contextmenu',e=>e.preventDefault());

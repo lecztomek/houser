@@ -83,19 +83,22 @@
         if(!cells.every(isFree))continue;const w=x1-x0+1+(d===1||d===3?1:0),h=y1-y0+1+(d===0||d===2?1:0),ar=Math.max(w,h)/Math.min(w,h),s=Math.abs(ar-asp)+(cnt[k]+cells.length>tgt[k]*1.12?3:0);
         if(s<bs){bs=s;best=[d,cells]}}
       if(!best){stuck[k]=true;continue}const [d,cells]=best;for(const i of cells)A[i]=k;cnt[k]+=cells.length;if(d===0)r[1]--;else if(d===2)r[3]++;else if(d===3)r[0]--;else r[2]++;grew=true}}
-    // 2) za małe – dorastają nieregularnie (L) w wolne kratki przy sobie (fala od brzegu)
-    const nb=i=>{const x=i%W,o=[];if(i>=W)o.push(i-W);if(i+W<A.length)o.push(i+W);if(x>0)o.push(i-1);if(x<W-1)o.push(i+1);return o};
-    for(const k of order){if(!rect[k]||cnt[k]>=tgt[k]*.97)continue;const [x0,y0,x1,y1]=rect[k],q=[];for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++){const i=y*W+x;if(A[i]===k)for(const j of nb(i))if(A[j]===-1)q.push(j)}
-      let h=0;while(h<q.length&&cnt[k]<tgt[k]*1.05){const i=q[h++];if(A[i]!==-1)continue;A[i]=k;cnt[k]++;for(const j of nb(i))if(A[j]===-1)q.push(j)}}
-    // 2b) szczeliny węższe niż hol (1 m) – do sąsiedniego pokoju, nie do holu
-    const hallMin=Math.max(2,Math.round(1.0/X.CM));const runF=(i,dx)=>{let c=1;const x=i%W,y=(i/W)|0;for(const sg of [1,-1])for(let s=1;;s++){const xx=x+(dx?sg*s:0),yy=y+(dx?0:sg*s);if(xx<0||yy<0||xx>=W||yy>=H||A[yy*W+xx]!==-1)break;c++}return c};
-    for(let pass=0;pass<3;pass++){const ch=[];for(let i=0;i<A.length;i++)if(A[i]===-1&&runF(i,1)<hallMin&&runF(i,0)<hallMin){let b=-1,bv=1e9;for(const j of nb(i)){const k=A[j];if(k>=0&&k<n&&k!==hallK){const v=cnt[k]/Math.max(1,tgt[k]);if(v<bv){bv=v;b=k}}}if(b>=0)ch.push([i,b])}if(!ch.length)break;for(const [i,k] of ch){A[i]=k;cnt[k]++}}
-    // 3) hol: wolne kratki połączone z jego punktem startowym; reszta – do sąsiedniego pokoju z najmniejszym wypełnieniem
-    if(hallK>=0){let q=[];for(let i=0;i<A.length;i++)if(A[i]===hallK)q.push(i);
-      if(!q.length){const s0=near(Math.min(H-1,Math.floor(g.s[hallK][1]*H))*W+Math.min(W-1,Math.floor(g.s[hallK][0]*W)));if(s0>=0){A[s0]=hallK;cnt[hallK]++;q=[s0]}}
-      while(q.length){const i=q.pop(),x=i%W;for(const j of [i-W,i+W,x>0?i-1:-1,x<W-1?i+1:-1])if(j>=0&&j<A.length&&A[j]===-1){A[j]=hallK;cnt[hallK]++;q.push(j)}}}
-    let left=true;while(left){left=false;const ch=[];for(let i=0;i<A.length;i++)if(A[i]===-1){const x=i%W;let b=-1,bv=1e9;for(const j of [i-W,i+W,x>0?i-1:-1,x<W-1?i+1:-1])if(j>=0&&j<A.length){const k=A[j];if(k>=0&&k<n){const v=cnt[k]/Math.max(1,tgt[k]);if(v<bv){bv=v;b=k}}}if(b>=0)ch.push([i,b]);else left=true}
-      if(!ch.length)break;for(const [i,k] of ch){A[i]=k;cnt[k]++}}
+    // 2) resztki: każdy spójny kawałek wolnych kratek w całości – do holu (gdy go dotyka i jest dość szeroki) albo do sąsiada z najdłuższą wspólną granicą (bez ząbków kratka po kratce)
+    const hallMin=Math.max(2,Math.round(1.0/X.CM)),seen=new Uint8Array(A.length);
+    const nb4=(i,f)=>{const x=i%W;if(i>=W)f(i-W);if(i+W<A.length)f(i+W);if(x>0)f(i-1);if(x<W-1)f(i+1)};
+    if(hallK>=0&&!cnt[hallK]){const s0=near(Math.min(H-1,Math.floor(g.s[hallK][1]*H))*W+Math.min(W-1,Math.floor(g.s[hallK][0]*W)));if(s0>=0){A[s0]=hallK;cnt[hallK]=1}}
+    for(let i0=0;i0<A.length;i0++){if(A[i0]!==-1||seen[i0])continue;const comp=[i0],border={};seen[i0]=1;let minx=1e9,maxx=-1,miny=1e9,maxy=-1;
+      for(let h=0;h<comp.length;h++){const i=comp[h],x=i%W,y=(i/W)|0;if(x<minx)minx=x;if(x>maxx)maxx=x;if(y<miny)miny=y;if(y>maxy)maxy=y;nb4(i,j=>{const o=A[j];if(o===-1){if(!seen[j]){seen[j]=1;comp.push(j)}}else if(o>=0&&o<n)border[o]=(border[o]||0)+1})}
+      const thick=Math.min(maxx-minx+1,maxy-miny+1)>=hallMin;let to=-1;
+      if(hallK>=0&&border[hallK]&&thick)to=hallK;
+      else{let bv=0;for(const o in border){const v=border[o]*(+o===hallK?.6:1);if(v>bv){bv=v;to=+o}}}
+      if(to<0)continue;for(const i of comp)A[i]=to;cnt[to]+=comp.length}
+    // co zostało bez sąsiada (np. wyspa) – do najbliższego pokoju
+    for(let i=0;i<A.length;i++)if(A[i]===-1){let b=-1;nb4(i,j=>{if(b<0&&A[j]>=0&&A[j]<n)b=A[j]});if(b>=0){A[i]=b;cnt[b]++}}
+    // 4) wygładzanie: kratka nowego pokoju, która ma 3–4 sąsiadów z jednego innego nowego pokoju, przechodzi do niego (bez ząbków); kilka przejść
+    for(let pass=0;pass<4;pass++){let moved=0;for(let i=0;i<A.length;i++){const k=A[i];if(k<0||k>=n)continue;const x=i%W,cnt2={};let same=0;
+      for(const j of [i-W,i+W,x>0?i-1:-1,x<W-1?i+1:-1]){if(j<0||j>=A.length)continue;const o=A[j];if(o===k)same++;else if(o>=0&&o<n)cnt2[o]=(cnt2[o]||0)+1}
+      if(same>1)continue;let best=-1,bv=same;for(const o in cnt2)if(cnt2[o]>bv&&cnt2[o]>=2){bv=cnt2[o];best=+o}if(best>=0&&cnt[k]>1){A[i]=best;cnt[k]--;cnt[best]++;moved++}}if(!moved)break}
     return A}
 
   // ---------- ocena: ogólne zasady + warunki projektu (drzwi = wspólna ściana, okna = ściana zewnętrzna; otwory wstawisz później)
@@ -109,7 +112,10 @@
     for(let i=0;i<A.length;i++){const k=A[i];if(k<0)continue;area[k]++;const x=i%W,y=(i/W)|0,b=bb[k];if(x<b[0])b[0]=x;if(y<b[1])b[1]=y;if(x>b[2])b[2]=x;if(y>b[3])b[3]=y;
       for(let d=0;d<4;d++){const ok=d===0?y>0:d===1?y<H-1:d===2?x>0:x<W-1,o=ok?A[d===0?i-W:d===1?i+W:d===2?i-1:i+1]:-2;
         if(o===-2){const e=ext[k];e[S[SD[d]]]++;e.any++;continue}if(o>=0&&o!==k){const key=k<o?k*512+o:o*512+k;sh.set(key,(sh.get(key)||0)+.5)}}}
-    return {area,ext,sh,bb}}
+    // narożniki obrysu każdego pokoju: prostokąt = 4, L = 6, każdy ząbek +2
+    const corners=new Array(n).fill(0);for(let y=0;y<=H;y++)for(let x=0;x<=W;x++){const q=[y>0&&x>0?A[(y-1)*W+x-1]:-9,y>0&&x<W?A[(y-1)*W+x]:-9,y<H&&x>0?A[y*W+x-1]:-9,y<H&&x<W?A[y*W+x]:-9];
+      for(const k of new Set(q)){if(k<0)continue;const m=q.map(v=>v===k);const c=m.filter(Boolean).length;if(c===1||c===3||(c===2&&m[0]===m[3]))corners[k]+=c===2?2:1}}
+    return {area,ext,sh,bb,corners}}
   // najwęższe miejsce pokoju (w kratkach): dla każdej kratki dłuższy z dwóch przekrojów, potem minimum
   function width(X,A,k,bb){const {W,H}=X,b=bb[k];let mn=1e9;
     for(let y=b[1];y<=b[3];y++)for(let x=b[0];x<=b[2];x++){const i=y*W+x;if(A[i]!==k)continue;let h=1,v=1;
@@ -126,7 +132,7 @@
     for(let k=0;k<nMiss;k++){const r=missing[k],t=types[k],a=(area[k]-lowIn[k])*X.C2;if(area[k]&&lowIn[k]/area[k]>.45&&HAB.has(t)){pen+=4;notes.push(r.name+': w większości pod skosem')}if(!area[k]){pen+=30;notes.push(r.name+': brak miejsca');continue}
       if(t!=='hol'){const dev=(a-r.target)/r.target;if(Math.abs(dev)>.12)pen+=Math.min(8,(Math.abs(dev)-.12)*10)}
       const b=bb[k],bw=(b[2]-b[0]+1),bh=(b[3]-b[1]+1),fill=area[k]/(bw*bh),ar=Math.max(bw,bh)/Math.min(bw,bh);
-      if(t!=='hol'){if(fill<.9)pen+=(.9-fill)*12;if(ar>2.2)pen+=(ar-2.2)*2}
+      if(t!=='hol'){if(fill<.9)pen+=(.9-fill)*12;if(ar>2.2)pen+=(ar-2.2)*2;const cx=M.corners[k]-4;if(cx>0){pen+=Math.min(10,cx*.9);if(cx>=4)notes.push(r.name+': nieregularny kształt')}}else{const cx=M.corners[k]-8;if(cx>0)pen+=Math.min(6,cx*.4)}
       const wd=width(X,A,k,bb)*K;if(wd<MINW[t]-.01){pen+=Math.min(8,2+(MINW[t]-wd)*3);notes.push(r.name+': za wąski ('+wd.toFixed(2)+' m)')}
       if(HAB.has(t)&&!(X.opts&&X.opts.attic)&&ext[k].any*K<1.2){pen+=6;notes.push(r.name+': bez ściany zewnętrznej (okno)')}}
     // dojście od wejścia przez pomieszczenia przechodnie (wspólna ściana min. 0,8 m = miejsce na drzwi)

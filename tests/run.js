@@ -440,7 +440,8 @@ const base=JSON.parse(fs.readFileSync(path.join(ROOT,'examples','uklad-domu-v7.j
  // szukanie z limitem czasu: wiele prób, postęp, wyniki z różnych prób
  {const P=GN.program(W.HouserWizard.spec({mode:'rooms',storeys:'1'}));let prog=0;const t0=Date.now();
   PENDING.push(GN.search(P,{timeMs:4000,pop:30,polish:200,fixes:[{mirror:false},{mirror:true}],onProgress:()=>prog++}).then(r=>{ok(r.pool.length>=1&&r.evals>200&&prog>0&&Date.now()-t0<9000,'szukanie: '+r.tries+' prób, '+r.evals+' układów, postęp '+prog+'×');
-   ok(r.pool.length<2||GN.layDiff(r.pool[0],r.pool[1],'ground')>=.12||r.pool[1].ev.hardN-r.pool[1].ev.hardOk>r.pool[0].ev.hardN-r.pool[0].ev.hardOk,'szukanie: dwa pierwsze wyniki to różne układy (pokoje przesunięte, nie lustro)')}).catch(e=>ok(false,'szukanie: '+e.message)));}
+   const fl=x=>x.ev.hardN-x.ev.hardOk,alt=r.pool.slice(1).some(x=>fl(x)<=fl(r.pool[0])+1&&GN.layDiff(r.pool[0],x,'ground')>=.12);
+   ok(r.pool.length<2||!alt||GN.layDiff(r.pool[0],r.pool[1],'ground')>=.12,'szukanie: dwa pierwsze wyniki to różne układy (pokoje przesunięte, nie lustro)')}).catch(e=>ok(false,'szukanie: '+e.message)));}
  const P=GN.program({storeys:'attic'}),Z=GN.run(P,{seed:3,pop:20,gens:4}),f=GN.run(P,{seed:3,pop:20,gens:4,conditions:P.conditions.map(c=>c.type==='hallShare'?{...c,enabled:false}:c)});ok(f.best.ev.res.every(r=>r.c.type!=='hallShare'),'generator: wyłączony warunek nie jest liczony');}
 
 // ---------- składnia: każdy skrypt strony (pliki .js i <script> w .html) musi się dać sparsować
