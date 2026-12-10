@@ -57,10 +57,11 @@
     return {...out,ok:true,hall:hall?.id||null}}
 
   // ---------- budowa z genomu
-  function randomGenome(n,R){return {s:Array.from({length:n},()=>[R(),R()]),o:Array.from({length:n},()=>R()),a:Array.from({length:n},()=>R()),h:Array.from({length:6},()=>R())}}
-  function mutate(g,R,p){const J=v=>Math.min(.9999,Math.max(0,v+(R()-.5)*.25));const m={s:g.s.map(q=>R()<p?(R()<.2?[R(),R()]:[J(q[0]),J(q[1])]):q.slice()),o:g.o.map(v=>R()<p?R():v),a:g.a.map(v=>R()<p?J(v):v),h:(g.h||[]).map(v=>R()<p?(R()<.3?R():J(v)):v)};
+  function randomGenome(n,R){return {s:Array.from({length:n},()=>[R(),R()]),o:Array.from({length:n},()=>R()),a:Array.from({length:n},()=>R()),h:Array.from({length:6},()=>R()),r:Array.from({length:n},()=>[R(),R(),R(),R()])}}
+  function mutate(g,R,p){const J=v=>Math.min(.9999,Math.max(0,v+(R()-.5)*.25));const m={s:g.s.map(q=>R()<p?(R()<.2?[R(),R()]:[J(q[0]),J(q[1])]):q.slice()),o:g.o.map(v=>R()<p?R():v),a:g.a.map(v=>R()<p?J(v):v),h:(g.h||[]).map(v=>R()<p?(R()<.3?R():J(v)):v),r:(g.r||g.s.map(()=>[R(),R(),R(),R()])).map(q=>R()<p?(R()<.15?[R(),R(),R(),R()]:q.map(v=>Math.min(.9999,Math.max(0,v+(R()-.5)*.08)))):q.slice())};
+    if(R()<p&&m.r.length>1){const i=Math.floor(R()*m.r.length),j=Math.floor(R()*m.r.length);const t=m.r[i].slice(0,2);m.r[i][0]=m.r[j][0];m.r[i][1]=m.r[j][1];m.r[j][0]=t[0];m.r[j][1]=t[1]}
     if(R()<p&&m.s.length>1){const i=Math.floor(R()*m.s.length),j=Math.floor(R()*m.s.length);[m.s[i],m.s[j]]=[m.s[j],m.s[i]]}return m}
-  function cross(a,b,R){return {s:a.s.map((q,i)=>(R()<.5?q:b.s[i]).slice()),o:a.o.map((v,i)=>R()<.5?v:b.o[i]),a:a.a.map((v,i)=>R()<.5?v:b.a[i]),h:R()<.5?(a.h||[]).slice():(b.h||[]).slice()}}
+  function cross(a,b,R){return {s:a.s.map((q,i)=>(R()<.5?q:b.s[i]).slice()),o:a.o.map((v,i)=>R()<.5?v:b.o[i]),a:a.a.map((v,i)=>R()<.5?v:b.a[i]),h:R()<.5?(a.h||[]).slice():(b.h||[]).slice(),r:(a.r||[]).map((q,i)=>(R()<.5||!b.r?q:b.r[i]).slice())}}
 
   function makeCtx(project,f,opts){const pr=prepare(project,f,opts);if(!pr.ok)return pr;const {W,H}=pr,st=project.state[f];
     const ids=[],code=new Map(),A0=new Int16Array(W*H);const defs=floorRooms(project,f),kindById=Object.fromEntries(defs.map(r=>[r.id,r.kind||'room']));
@@ -69,7 +70,8 @@
     const anc=new Set(pr.anchors.map(a=>a.id));for(let i=0;i<W*H;i++){const v=st[i];if(!v){A0[i]=pr.inside&&!pr.inside[i]?-2:-1;continue}if(anc.has(v)){A0[i]=-1;continue}if(kindById[v]==='exteriorVoid'||!kindById[v]){A0[i]=-2;continue}if(!code.has(v)){code.set(v,ids.length);ids.push(v)}A0[i]=code.get(v)}
     const freeCells=[];for(let i=0;i<W*H;i++)if(A0[i]===-1)freeCells.push(i);
     const types=ids.map(id=>typeOf[id]||'inne'),hallK=pr.hall?code.get(pr.hall):-1;
-    return {...pr,ids,code,A0,freeCells,nMiss,types,hallK,project,opts:opts||{}}}
+    let bx0=1e9,by0=1e9,bx1=-1,by1=-1;for(const i of freeCells){const x=i%W,y=(i/W)|0;if(x<bx0)bx0=x;if(y<by0)by0=y;if(x>bx1)bx1=x;if(y>by1)by1=y}
+    return {...pr,ids,code,A0,freeCells,nMiss,types,hallK,project,opts:opts||{},fbox:[bx0,by0,bx1,by1]}}
 
   function build(X,g){const {W,H,A0,nMiss,freeCells,hallK,missing}=X,A=A0.slice(),n=nMiss;
     const tgt=missing.map(r=>Math.round(r.target/X.C2)),rect=[],cnt=new Array(n).fill(0);
@@ -89,6 +91,15 @@
       if(a0>=0){const D=[[1,0],[-1,0],[0,1],[0,-1]],d1=D[Math.floor(h[1]*4)],L1=Math.round((2+h[2]*9)/X.CM),x0=a0%W,y0=(a0/W)|0;const s1=seg(x0,y0,d1[0],d1[1],L1);
         if(h[3]>.35&&s1.made>wc){const tpos=Math.floor((.2+h[4]*.8)*s1.made),bx=x0+d1[0]*tpos,by=y0+d1[1]*tpos,sg=h[5]<.5?1:-1,d2=d1[0]?[0,sg]:[sg,0];seg(bx+d2[0]*(wc>>1),by+d2[1]*(wc>>1),d2[0],d2[1],Math.round((1.5+h[3]*6)/X.CM))}
         for(let i=0;i<A.length;i++)if(A[i]===hallK)cnt[hallK]++}}
+    if(g.r&&X.opts.builder==='rect'){
+    // prostokąty z genomu: środek (względem wolnego obszaru), proporcje i wielkość; malowane po kolei wg priorytetu tylko na wolnych kratkach.
+    // Algorytm tylko miesza – co jest dobre, decyduje ocena.
+    const S=Math.max(1,Math.round(.5/X.CM)),up=v=>Math.max(S,Math.round(v/S)*S),[fx0,fy0,fx1,fy1]=X.fbox;
+    for(const k of order){if(missing[k].anchor)continue;const q=g.r[k],ar=.5+q[2]*1.5,sz=.8+q[3]*.45,cells=Math.max(1,tgt[k])*sz;let w=up(Math.sqrt(cells*ar)),h=up(cells/w);
+      let x=Math.round((fx0+q[0]*(fx1-fx0+1)-w/2)/S)*S,y=Math.round((fy0+q[1]*(fy1-fy0+1)-h/2)/S)*S;x=Math.max(0,Math.min(W-w,x));y=Math.max(0,Math.min(H-h,y));let c=0;
+      for(let yy=y;yy<y+h;yy++)for(let xx=x;xx<x+w;xx++){const i=yy*W+xx;if(A[i]===-1){A[i]=k;c++}}
+      if(!c){const i=near(y*W+x);if(i>=0){A[i]=k;c=1}}cnt[k]+=c;rect[k]=[x,y,x+w-1,y+h-1]}
+    }else{
     // start: kratka z genomu (względem obrysu domu)
     // krok 0,5 m: start i wzrost co S kratek – ściany lądują na wspólnych liniach, bez uskoków o 0,25 m
     const S=Math.max(1,Math.round(.5/X.CM)),snap=v=>Math.floor(v/S)*S;
@@ -105,6 +116,7 @@
         if(!cells.every(isFree))continue;const w=x1-x0+1+(d===1||d===3?st:0),h=y1-y0+1+(d===0||d===2?st:0),ar=Math.max(w,h)/Math.min(w,h),s=Math.abs(ar-asp)+(cnt[k]+cells.length>tgt[k]*1.12?3:0)+(st<S?2:0);
         if(s<bs){bs=s;best=[d,cells,st]}}
       if(!best){stuck[k]=true;continue}const [d,cells,st]=best;for(const i of cells)A[i]=k;cnt[k]+=cells.length;if(d===0)r[1]-=st;else if(d===2)r[3]+=st;else if(d===3)r[0]-=st;else r[2]+=st;grew=true}}
+    }
     // 2) resztki: każdy spójny kawałek wolnych kratek w całości – do holu (gdy go dotyka i jest dość szeroki) albo do sąsiada z najdłuższą wspólną granicą (bez ząbków kratka po kratce)
     const hallMin=Math.max(2,Math.round(1.0/X.CM)),seen=new Uint8Array(A.length);
     const nb4=(i,f)=>{const x=i%W;if(i>=W)f(i-W);if(i+W<A.length)f(i+W);if(x>0)f(i-1);if(x<W-1)f(i+1)};
@@ -162,7 +174,7 @@
     return mn===1e9?0:mn}
   function score(X,A,full){condsOf(X);const {nMiss,types,ids,missing,code}=X,n=ids.length,K=X.CM,M=measure(X,A),{area,ext,sh,bb}=M;
     const shared=(a,b)=>a<0||b<0?0:(sh.get(a<b?a*512+b:b*512+a)||0)*K,C=id=>code.has(id)?code.get(id):-1;
-    let pen=0;const notes=[],res=[];
+    let pen=0;const notes=[],res=[],parts={};let p0=0;const part=name=>{parts[name]=(parts[name]||0)+pen-p0;p0=pen};
     const lowIn=new Array(nMiss).fill(0);if(X.opts&&X.opts.low&&X.opts.low.length)for(let i=0;i<A.length;i++){const k=A[i];if(k>=0&&k<nMiss&&X.low[i])lowIn[k]++}
     for(let k=0;k<nMiss;k++){const r=missing[k],t=types[k],a=(area[k]-lowIn[k])*X.C2;if(area[k]&&lowIn[k]/area[k]>.45&&HAB.has(t)){pen+=4;notes.push(r.name+': w większości pod skosem')}if(!area[k]){pen+=30;notes.push(r.name+': brak miejsca');continue}
       if(r.anchor){const dev=Math.abs(a-r.target)/r.target;if(dev>.12){pen+=Math.min(15,(dev-.12)*40);notes.push(r.name+': metraż zmieniony o '+Math.round(dev*100)+'%')}
@@ -172,6 +184,7 @@
       if(t!=='hol'){if(fill<.9)pen+=(.9-fill)*12;if(ar>2.2)pen+=(ar-2.2)*2;const cx=M.corners[k]-4;if(cx>0){pen+=Math.min(10,cx*.9);if(cx>=4)notes.push(r.name+': nieregularny kształt')}}else{const cx=M.corners[k]-6;if(cx>0){pen+=Math.min(10,cx*.8);if(cx>=6)notes.push(r.name+': poszarpany')}}
       const wd=width(X,A,k,bb)*K;if(wd<MINW[t]-.01){pen+=Math.min(8,2+(MINW[t]-wd)*3);notes.push(r.name+': za wąski ('+wd.toFixed(2)+' m)')}
       if(HAB.has(t)&&!(X.opts&&X.opts.attic)&&ext[k].any*K<1.2){pen+=6;notes.push(r.name+': bez ściany zewnętrznej (okno)')}}
+    part('Metraże i kształty pokoi');
     // dojście od wejścia przez pomieszczenia przechodnie (wspólna ściana min. 0,8 m = miejsce na drzwi)
     const isPass=k=>PASS.has(types[k]),all=[...Array(n).keys()],entry=all.filter(k=>types[k]==='wiatrolap'||types[k]==='schody'),start=entry.length?entry:all.filter(k=>types[k]==='hol');
     const reach=st=>{const seen=new Set(st),q=[...st];while(q.length){const k=q.pop();if(!isPass(k)&&!st.includes(k))continue;for(let o=0;o<n;o++)if(!seen.has(o)&&shared(k,o)>=.8){seen.add(o);q.push(o)}}return seen};
@@ -179,11 +192,15 @@
     for(let k=0;k<nMiss;k++){if(!area[k]||!start.length)continue;const via=FROM[types[k]]||[];
       const okFrom=!via.length||all.some(o=>o!==k&&via.includes(types[o])&&shared(k,o)>=.8&&seen.has(o));
       if(!seen.has(k)||!okFrom){pen+=8;notes.push(missing[k].name+': brak dojścia')}}
+    part('Dojście');
     for(let k=0;k<nMiss;k++)if(types[k]==='hol'&&ext[k].any*K>3){pen+=Math.min(6,(ext[k].any*K-3)*.4);notes.push(missing[k].name+': zabiera ścianę zewnętrzną')}
+    part('Hol');
     {const r=M.wall/M.wallMin;if(r>1.15){pen+=Math.min(15,(r-1.15)*14);if(r>1.35)notes.push('ściany wewnętrzne '+fmt1(M.wall)+' m – o '+Math.round((r-1)*100)+'% więcej niż minimum')}}
     if(M.jog>0){pen+=Math.min(12,M.jog*1.2);if(M.jog>2)notes.push('ściany nie w jednej linii (uskoki '+M.jog.toFixed(1)+' m)')}
+    part('Ściany (długość, wyrównanie)');
     const tot=area.reduce((a,b)=>a+b,0),hallA=types.reduce((s,t,k)=>s+(t==='hol'&&k<nMiss?area[k]:0),0);
     if(tot&&hallA/tot>.18){pen+=(hallA/tot-.18)*40;notes.push('hol za duży ('+Math.round(hallA/tot*100)+'%)')}
+    part('Hol');
     // warunki projektu, które dotyczą rozkładanych pomieszczeń
     for(const c of X._conds){let ok=true,det='';const w=c.severity==='hard'?10:c.severity==='medium'?5:2;
       switch(c.type){
@@ -201,7 +218,8 @@
         default:continue}
       if(!ok)pen+=w;
       if(full)res.push({label:c.label||c.type,severity:c.severity,ok,detail:det,door:['openingBetween','exteriorOpening','reachableRooms'].includes(c.type)})}
-    return {pen,notes,res,wall:M.wall}}
+    part('Warunki projektu');
+    return {pen,notes,res,wall:M.wall,parts}}
 
   function cent(X,A){const {W,H,nMiss}=X,s=Array.from({length:nMiss},()=>[0,0,0]);for(let i=0;i<A.length;i++){const k=A[i];if(k>=0&&k<nMiss){s[k][0]+=(i%W)/W;s[k][1]+=((i/W)|0)/H;s[k][2]++}}return s.map(q=>q[2]?[q[0]/q[2],q[1]/q[2]]:null)}
   function diff(a,b){let d=0,n=0;for(let k=0;k<a.length;k++){n++;if(!a[k]||!b[k]){d+=.5;continue}d+=Math.hypot(a[k][0]-b[k][0],a[k][1]-b[k][1])}return n?d/n:0}
@@ -216,12 +234,24 @@
     while(Date.now()-T0<tm&&!(opts.stop&&opts.stop())){tries++;let P=Array.from({length:pop},()=>ev(opts.from&&tries===1&&R()<.5?mutate(opts.from,R,.3):randomGenome(n,R))).sort((a,b)=>a.pen-b.pen),stall=0,best=P[0].pen;
       while(stall<15&&Date.now()-T0<tm&&!(opts.stop&&opts.stop())){const next=P.slice(0,4);while(next.length<pop){const t=()=>{const a=P[Math.floor(R()*R()*P.length)];return a};const c=R()<.6?cross(t().g,t().g,R):t().g;next.push(ev(mutate(c,R,.15+R()*.2)))}
         P=next.sort((a,b)=>a.pen-b.pen);if(!live||P[0].pen<live.pen)live=P[0];if(P[0].pen<best-1e-6){best=P[0].pen;stall=0}else stall++;await tick()}
+      // dopieszczanie: drobne ruchy najlepszego (przesunięcie, proporcje, wielkość, zamiana miejscami) – zostaje tylko to, co poprawia ocenę
+      if(opts.polish!==0){let cur=P[0],budget=opts.polish??500;const tryG=g2=>{const x=ev(g2);budget--;if(x.pen<cur.pen-1e-9){cur=x;return true}return false};
+        const cl=v=>Math.min(.9999,Math.max(0,v));let improved=true;
+        while(improved&&budget>0&&Date.now()-T0<tm&&!(opts.stop&&opts.stop())){improved=false;
+          const rect=cur.g.r&&X.opts.builder==='rect',key=rect?'r':'s';
+          // ruchy: przesuń start pokoju, zmień proporcje / wielkość, zamień dwa pokoje miejscami, zamień kolejność
+          for(let k=0;k<n&&budget>0;k++)for(const [pi,d] of rect?[[0,.03],[0,-.03],[1,.03],[1,-.03],[2,.12],[2,-.12],[3,.12],[3,-.12]]:[[0,.03],[0,-.03],[1,.03],[1,-.03],['a',.15],['a',-.15]]){if(budget<=0)break;const g2={...cur.g,[key]:cur.g[key].map(q=>q.slice()),a:cur.g.a.slice()};if(pi==='a')g2.a[k]=cl(g2.a[k]+d);else g2[key][k][pi]=cl(g2[key][k][pi]+d);if(tryG(g2))improved=true}
+          for(let k=0;k<n&&budget>0;k++)for(let j=k+1;j<n&&budget>0;j++){const g2={...cur.g,[key]:cur.g[key].map(q=>q.slice())};[g2[key][k][0],g2[key][j][0]]=[g2[key][j][0],g2[key][k][0]];[g2[key][k][1],g2[key][j][1]]=[g2[key][j][1],g2[key][k][1]];if(tryG(g2))improved=true}
+          for(let k=0;k<n&&budget>0;k++){const j=Math.floor(R()*n);if(j===k)continue;const g2={...cur.g,o:cur.g.o.slice()};[g2.o[k],g2.o[j]]=[g2.o[j],g2.o[k]];if(tryG(g2))improved=true}
+          for(let k=0;k<6&&budget>0;k++)for(const d of [.08,-.08]){const g2={...cur.g,h:cur.g.h.slice()};g2.h[k]=cl(g2.h[k]+d);if(tryG(g2))improved=true}
+          await tick()}
+        P[0]=cur;if(!live||cur.pen<live.pen)live=cur}
       for(const x of P.slice(0,4))if(!pool.some(y=>y.A.every((v,i)=>v===x.A[i])))pool.push(x);pool.sort((a,b)=>a.pen-b.pen);await tick()}
     // najlepsze sprawdzone warunkami projektu; potem różne układy
-    const top=pool.slice(0,24).map(x=>{const sc=score(X,x.A,true),hard=sc.res.filter(r=>r.severity==='hard');return {...x,wall:sc.wall,check:{res:sc.res,hardN:hard.length,hardOk:hard.filter(r=>r.ok).length},fails:hard.filter(r=>!r.ok).length,score:Math.max(0,Math.round((10-x.pen/6)*10)/10)}}).sort((a,b)=>a.fails-b.fails||a.pen-b.pen);
+    const top=pool.slice(0,24).map(x=>{const sc=score(X,x.A,true),hard=sc.res.filter(r=>r.severity==='hard');return {...x,wall:sc.wall,parts:sc.parts,check:{res:sc.res,hardN:hard.length,hardOk:hard.filter(r=>r.ok).length},fails:hard.filter(r=>!r.ok).length,score:Math.max(0,Math.round((10-x.pen/6)*10)/10)}}).sort((a,b)=>a.fails-b.fails||a.pen-b.pen);
     const lim=top.length?top[0].pen+Math.max(10,top[0].pen*.6):0;
     const pick=[];for(const x of top){x.c=cent(X,x.A);if(pick.length<(opts.n||5)&&x.pen<=lim&&pick.every(p=>diff(p.c,x.c)>=.08))pick.push(x)}for(const x of top)if(pick.length<(opts.n||5)&&!pick.includes(x))pick.push(x);
-    return {ok:true,evals,tries,t:Date.now()-T0,missing:X.missing,results:pick.map(x=>({g:x.g,pen:x.pen,score:x.score,wall:x.wall,notes:x.notes,fails:x.fails,hardN:x.check.hardN,res:x.check.res,state:Array.from(x.A,(k,i)=>k===-2?project.state[f][i]:k<0?null:X.ids[k])}))}}
+    return {ok:true,evals,tries,t:Date.now()-T0,missing:X.missing,results:pick.map(x=>({g:x.g,pen:x.pen,score:x.score,wall:x.wall,parts:x.parts,notes:x.notes,fails:x.fails,hardN:x.check.hardN,res:x.check.res,state:Array.from(x.A,(k,i)=>k===-2?project.state[f][i]:k<0?null:X.ids[k])}))}}
 
   global.HouserFill={prepare,search,kindOf,build:(p,f,g,o)=>{const X=makeCtx(p,f,o);return X.ok?build(X,g):null},score:(p,f,A,o)=>score(makeCtx(p,f,o),A)};
 })(typeof window!=='undefined'?window:globalThis);
