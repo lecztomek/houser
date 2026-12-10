@@ -2,6 +2,7 @@
 <html lang="pl">
 <head>
 <meta charset="utf-8">
+<script src="shared/version.js"></script>
 <script src="shared/i18n-en.js"></script>
 <script src="shared/i18n.js"></script>
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -21,6 +22,7 @@ body{display:grid;grid-template-columns:78px minmax(0,1fr);height:100vh;overflow
 #nav{position:fixed;left:0;top:0;bottom:0;width:78px;display:flex;flex-direction:column;background:#eef2f6;border-right:1px solid #d3dbe5;box-shadow:4px 0 14px -10px rgba(15,23,42,.35);z-index:30;transition:width .18s ease,box-shadow .18s ease;overflow:hidden}
 body.navopen #nav{width:320px;box-shadow:12px 0 32px rgba(15,23,42,.22)}
 .navtop{display:flex;align-items:center;gap:6px;padding:10px 9px 8px}
+.ver{font-size:11px;font-weight:600;color:#64748b;background:#f1f5f9;border:1px solid #e2e8f0;border-radius:999px;padding:1px 7px;letter-spacing:0}.ver.new{background:#fef3c7;border-color:#f59e0b;color:#92400e;cursor:pointer}@media(max-width:640px){.ver:not(.new){display:none}}.ver{white-space:nowrap}
 .brand{flex:0 0 auto;min-width:0;font-weight:750;font-size:17px;letter-spacing:-.01em;white-space:nowrap;color:#0f172a;text-decoration:none;display:flex;align-items:center;gap:9px;padding:5px;border-radius:11px;border:1px solid transparent}
 .brand .mark{flex:0 0 auto;width:42px;height:42px;border-radius:10px;display:grid;place-items:center;background:linear-gradient(135deg,#3b82f6,#1d4ed8);color:#fff;box-shadow:0 2px 6px rgba(37,99,235,.35)}
 .brand svg,.burger svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
@@ -263,6 +265,7 @@ a{color:var(--accent)}
   <button class="pbtn" id="pbUndo" title="Cofnij ostatnią zmianę (Ctrl+Z)" disabled>↶<span class="lbl"> Cofnij</span></button>
   <button class="pbtn" id="pbRedo" title="Ponów cofniętą zmianę (Ctrl+Y / Ctrl+Shift+Z)" disabled>↷<span class="lbl"> Ponów</span></button>
   <span class="acct" id="acct" hidden><button class="pbtn" id="pbUser"></button><div class="umenu" id="umenu" hidden></div></span>
+  <span class="ver" id="ver" data-noi18n></span>
   <span class="lang" id="lang" data-noi18n title="Język / Language"><button data-l="pl">PL</button><button data-l="en">EN</button></span>
   <a id="openExt" class="ext" href="#" target="_blank" rel="noopener" hidden title="Otwórz bieżący moduł w osobnej karcie">↗</a>
 </div>
@@ -272,6 +275,12 @@ a{color:var(--accent)}
 </div>
 <!-- strona główna zapisuje zawsze (otwieranie, kopia do siebie); moduły w trybie podglądu – nie -->
 <script>window.HOUSER_SHELL=true;</script>
+<script>
+// wersja w pasku; gdy na serwerze jest nowsza niż wczytana strona – „nowa wersja, odśwież”
+(function(){const V=window.HOUSER_VERSION||{sha:'dev'},el=document.getElementById('ver');if(!el)return;
+  el.textContent=V.sha==='dev'?'dev':'v'+(V.n||'')+' · '+V.sha;el.title='Wersja Housera: '+V.sha+(V.date?' z '+V.date:'');
+  if(V.sha==='dev')return;fetch('version.json',{cache:'no-store'}).then(r=>r.json()).then(N=>{if(N&&N.sha&&N.sha!==V.sha){el.classList.add('new');el.textContent=(document.documentElement.lang==='en'||(window.HouserI18n&&HouserI18n.lang==='en'))?'new version – reload':'nowa wersja – odśwież';el.title='Na serwerze jest wersja '+N.sha+(N.date?' z '+N.date:'')+', a wczytana jest '+V.sha+'. Kliknij, żeby odświeżyć.';el.onclick=e=>{e.preventDefault();e.stopPropagation();location.reload()}}}).catch(()=>{})})();
+</script>
 <script src="shared/grid.js"></script>
 <script src="shared/walls.js"></script>
 <script src="shared/project-store.js"></script>

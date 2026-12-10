@@ -36,6 +36,10 @@ jobs:
           mkdir -p _site
           cp -r index.html modules shared examples propozycje _site/
           touch _site/.nojekyll
+          # wersja widoczna na stronie (pasek u góry) i do sprawdzania, czy w przeglądarce nie siedzi stara wersja
+          SHA=$(git rev-parse --short HEAD); DATE=$(TZ=Europe/Warsaw date '+%Y-%m-%d %H:%M')
+          echo "window.HOUSER_VERSION={sha:'$SHA',date:'$DATE',n:'${{ github.run_number }}'};" > _site/shared/version.js
+          echo "{\"sha\":\"$SHA\",\"date\":\"$DATE\",\"n\":\"${{ github.run_number }}\"}" > _site/version.json
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
