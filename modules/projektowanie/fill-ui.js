@@ -23,7 +23,8 @@
   function project(){return B().payload()}
   // poddasze: skosy (kratki poniżej 1,4 m) i okna dachowe zamiast okien w ścianie
   let adjust=(()=>{try{return localStorage.getItem('houser:fill:adjust')!=='0'}catch(_){return true}})();
-  function opt(){const b=B(),at=!!(b.attic&&b.attic());return {attic:at,low:at&&b.lowCells?b.lowCells():[],adjust}}
+  let builder=(()=>{try{return localStorage.getItem('houser:fill:builder')||'tree'}catch(_){return 'tree'}})();
+  function opt(){const b=B(),at=!!(b.attic&&b.attic());return {attic:at,low:at&&b.lowCells?b.lowCells():[],adjust,builder}}
   const P={get floor(){return B().floor()},get W(){return B().W()},get H(){return B().H()},get C2(){return B().cellM2()}};
   function color(id){return B().roomDef(id,P.floor)?.color||'#cbd5e1'}
   function draw(cv,st,big){const s=big?Math.max(4,Math.min(14,Math.floor(900/P.W))):Math.max(2,Math.floor(170/P.W));cv.width=P.W*s;cv.height=P.H*s;const c=cv.getContext('2d');c.fillStyle='#f8fafc';c.fillRect(0,0,cv.width,cv.height);
@@ -37,6 +38,7 @@
     if(!pr.ok){fd.innerHTML=h+'<p class="sub">'+esc(t(pr.msg))+'</p><div class="row"><span></span><button id="fdClose">'+esc(t('Zamknij'))+'</button></div>';bind();return}
     h+='<p class="sub">'+esc(t('Kreator rozłoży w pustych kratkach pomieszczenia z listy, których jeszcze nie ma na rzucie – według warunków projektu. Twoje narysowane (✎) może lekko poprawić albo zostawić bez zmian. Drzwi i okna dobierzesz potem.'))+'</p>';
     h+='<div class="row" style="margin:0 0 10px"><span class="small">'+esc(t('Twoje narysowane pomieszczenia'))+'</span><span class="seg"><button data-adj="0" class="'+(adjust?'':'on')+'">'+esc(t('bez zmian'))+'</button><button data-adj="1" class="'+(adjust?'on':'')+'">'+esc(t('mogę lekko poprawić (±0,5 m, ~12% metrażu)'))+'</button></span></div>';
+    h+='<div class="row" style="margin:0 0 10px"><span class="small">'+esc(t('Sposób układania'))+'</span><span class="seg"><button data-bld="tree" class="'+(builder==='tree'?'on':'')+'">'+esc(t('podziały (prostokąty)'))+'</button><button data-bld="grow" class="'+(builder==='grow'?'on':'')+'">'+esc(t('wzrost od punktów'))+'</button></span></div>';
     h+='<div class="chips">'+pr.missing.map(r=>'<span class="chip"><span class="sw" style="background:'+esc(r.color||'#ccc')+'"></span>'+(r.anchor?'✎ ':'')+esc(r.name)+(r.type==='hol'?'':' · ~'+fmt(r.target,0)+' m²')+'</span>').join('')+'</div>';
     if(pr.warn)h+='<p class="sub mid" style="font-weight:600">⚠ '+esc(pr.warn)+'</p>';
     h+='<div class="small" style="margin-bottom:6px">'+esc(t('Wolne miejsce'))+': '+fmt(pr.freeArea,1)+' m²'+(pr.lowArea>.01?' · '+esc(t('pod skosami poniżej 1,4 m'))+': '+fmt(pr.lowArea,1)+' m² ('+esc(t('nie liczy się do metrażu'))+')':'')+'</div>';
@@ -57,6 +59,7 @@
     q('fdGo')&&(q('fdGo').onclick=()=>run(null));q('fdRef')&&(q('fdRef').onclick=()=>run(res.results[sel].g));
     q('fdApply')&&(q('fdApply').onclick=apply);
     box.querySelectorAll('[data-tm]').forEach(b=>b.onclick=()=>{tm=+b.dataset.tm;render()});
+    box.querySelectorAll('[data-bld]').forEach(b=>b.onclick=()=>{builder=b.dataset.bld;try{localStorage.setItem('houser:fill:builder',builder)}catch(_){}res=null;sel=-1;render()});
     box.querySelectorAll('[data-adj]').forEach(b=>b.onclick=()=>{adjust=b.dataset.adj==='1';try{localStorage.setItem('houser:fill:adjust',adjust?'1':'0')}catch(_){}res=null;sel=-1;render()});
     box.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>{sel=+b.dataset.v;render()})}
   async function run(from){busy=true;stopReq=false;render();const p=project(),T0=Date.now();

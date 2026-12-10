@@ -57,11 +57,11 @@
     return {...out,ok:true,hall:hall?.id||null}}
 
   // ---------- budowa z genomu
-  function randomGenome(n,R){return {s:Array.from({length:n},()=>[R(),R()]),o:Array.from({length:n},()=>R()),a:Array.from({length:n},()=>R()),h:Array.from({length:6},()=>R()),r:Array.from({length:n},()=>[R(),R(),R(),R()])}}
-  function mutate(g,R,p){const J=v=>Math.min(.9999,Math.max(0,v+(R()-.5)*.25));const m={s:g.s.map(q=>R()<p?(R()<.2?[R(),R()]:[J(q[0]),J(q[1])]):q.slice()),o:g.o.map(v=>R()<p?R():v),a:g.a.map(v=>R()<p?J(v):v),h:(g.h||[]).map(v=>R()<p?(R()<.3?R():J(v)):v),r:(g.r||g.s.map(()=>[R(),R(),R(),R()])).map(q=>R()<p?(R()<.15?[R(),R(),R(),R()]:q.map(v=>Math.min(.9999,Math.max(0,v+(R()-.5)*.08)))):q.slice())};
+  function randomGenome(n,R){return {s:Array.from({length:n},()=>[R(),R()]),o:Array.from({length:n},()=>R()),a:Array.from({length:n},()=>R()),h:Array.from({length:6},()=>R()),r:Array.from({length:n},()=>[R(),R(),R(),R()]),t:Array.from({length:n},()=>R()),d:Array.from({length:n},()=>R())}}
+  function mutate(g,R,p){const J=v=>Math.min(.9999,Math.max(0,v+(R()-.5)*.25));const m={s:g.s.map(q=>R()<p?(R()<.2?[R(),R()]:[J(q[0]),J(q[1])]):q.slice()),o:g.o.map(v=>R()<p?R():v),a:g.a.map(v=>R()<p?J(v):v),h:(g.h||[]).map(v=>R()<p?(R()<.3?R():J(v)):v),t:(g.t||[]).map(v=>R()<p?(R()<.3?R():J(v)):v),d:(g.d||[]).map(v=>R()<p*.6?1-v:v),r:(g.r||g.s.map(()=>[R(),R(),R(),R()])).map(q=>R()<p?(R()<.15?[R(),R(),R(),R()]:q.map(v=>Math.min(.9999,Math.max(0,v+(R()-.5)*.08)))):q.slice())};
     if(R()<p&&m.r.length>1){const i=Math.floor(R()*m.r.length),j=Math.floor(R()*m.r.length);const t=m.r[i].slice(0,2);m.r[i][0]=m.r[j][0];m.r[i][1]=m.r[j][1];m.r[j][0]=t[0];m.r[j][1]=t[1]}
     if(R()<p&&m.s.length>1){const i=Math.floor(R()*m.s.length),j=Math.floor(R()*m.s.length);[m.s[i],m.s[j]]=[m.s[j],m.s[i]]}return m}
-  function cross(a,b,R){return {s:a.s.map((q,i)=>(R()<.5?q:b.s[i]).slice()),o:a.o.map((v,i)=>R()<.5?v:b.o[i]),a:a.a.map((v,i)=>R()<.5?v:b.a[i]),h:R()<.5?(a.h||[]).slice():(b.h||[]).slice(),r:(a.r||[]).map((q,i)=>(R()<.5||!b.r?q:b.r[i]).slice())}}
+  function cross(a,b,R){return {s:a.s.map((q,i)=>(R()<.5?q:b.s[i]).slice()),o:a.o.map((v,i)=>R()<.5?v:b.o[i]),a:a.a.map((v,i)=>R()<.5?v:b.a[i]),h:R()<.5?(a.h||[]).slice():(b.h||[]).slice(),t:R()<.5?(a.t||[]).slice():(b.t||[]).slice(),d:R()<.5?(a.d||[]).slice():(b.d||[]).slice(),r:(a.r||[]).map((q,i)=>(R()<.5||!b.r?q:b.r[i]).slice())}}
 
   function makeCtx(project,f,opts){const pr=prepare(project,f,opts);if(!pr.ok)return pr;const {W,H}=pr,st=project.state[f];
     const ids=[],code=new Map(),A0=new Int16Array(W*H);const defs=floorRooms(project,f),kindById=Object.fromEntries(defs.map(r=>[r.id,r.kind||'room']));
@@ -71,7 +71,7 @@
     const freeCells=[];for(let i=0;i<W*H;i++)if(A0[i]===-1)freeCells.push(i);
     const types=ids.map(id=>typeOf[id]||'inne'),hallK=pr.hall?code.get(pr.hall):-1;
     let bx0=1e9,by0=1e9,bx1=-1,by1=-1;for(const i of freeCells){const x=i%W,y=(i/W)|0;if(x<bx0)bx0=x;if(y<by0)by0=y;if(x>bx1)bx1=x;if(y>by1)by1=y}
-    return {...pr,ids,code,A0,freeCells,nMiss,types,hallK,project,opts:opts||{},fbox:[bx0,by0,bx1,by1]}}
+    return {...pr,ids,code,A0,freeCells,nMiss,types,hallK,project,opts:{builder:'tree',...(opts||{})},fbox:[bx0,by0,bx1,by1]}}
 
   function build(X,g){const {W,H,A0,nMiss,freeCells,hallK,missing}=X,A=A0.slice(),n=nMiss;
     const tgt=missing.map(r=>Math.round(r.target/X.C2)),rect=[],cnt=new Array(n).fill(0);
@@ -83,7 +83,7 @@
       for(const i of an.cells){const x=i%W+dx,y=((i/W)|0)+dy;if(x<0||y<0||x>=W||y>=H)continue;const j=y*W+x;if(A[j]===-1){A[j]=k;placed++}}
       cnt[k]=placed;rect[k]=placed?[Math.max(0,an.x0+dx),Math.max(0,an.y0+dy),Math.min(W-1,an.x1+dx),Math.min(H-1,an.y1+dy)]:null}
     // korytarz (hol) najpierw: od wejścia (wiatrołap / namalowany hol), kierunek i długość z genomu, opcjonalna odnoga
-    if(hallK>=0&&g.h){const h=g.h,wc=Math.max(2,Math.round(1.25/X.CM)),entryK=[...X.types.keys()].filter(k=>k>=n||(missing[k].anchor&&cnt[k])).sort((p,q)=>['wiatrolap','schody','hol'].indexOf(X.types[p])-['wiatrolap','schody','hol'].indexOf(X.types[q])).find(k=>['wiatrolap','schody','hol'].includes(X.types[k]))??-1;const anchors=[];
+    if(hallK>=0&&g.h&&X.opts.builder!=='tree'){const h=g.h,wc=Math.max(2,Math.round(1.25/X.CM)),entryK=[...X.types.keys()].filter(k=>k>=n||(missing[k].anchor&&cnt[k])).sort((p,q)=>['wiatrolap','schody','hol'].indexOf(X.types[p])-['wiatrolap','schody','hol'].indexOf(X.types[q])).find(k=>['wiatrolap','schody','hol'].includes(X.types[k]))??-1;const anchors=[];
       if(entryK>=0){for(const i of freeCells){const x=i%W;if(A[i]===-1&&[i-W,i+W,x>0?i-1:-1,x<W-1?i+1:-1].some(j=>j>=0&&j<A.length&&A[j]===entryK))anchors.push(i)}}
       const a0=anchors.length?anchors[Math.floor(h[0]*anchors.length)]:near(Math.min(H-1,Math.floor(g.s[hallK][1]*H))*W+Math.min(W-1,Math.floor(g.s[hallK][0]*W)));
       const seg=(x,y,dx,dy,len)=>{let made=0,end=[x,y];for(let t=0;t<len;t++){const cx=x+dx*t,cy=y+dy*t,cells=[];for(let u=0;u<wc;u++){const px=cx+(dy?u-(wc>>1):0),py=cy+(dx?u-(wc>>1):0);if(px<0||py<0||px>=W||py>=H)break;cells.push(py*W+px)}
@@ -91,7 +91,20 @@
       if(a0>=0){const D=[[1,0],[-1,0],[0,1],[0,-1]],d1=D[Math.floor(h[1]*4)],L1=Math.round((2+h[2]*9)/X.CM),x0=a0%W,y0=(a0/W)|0;const s1=seg(x0,y0,d1[0],d1[1],L1);
         if(h[3]>.35&&s1.made>wc){const tpos=Math.floor((.2+h[4]*.8)*s1.made),bx=x0+d1[0]*tpos,by=y0+d1[1]*tpos,sg=h[5]<.5?1:-1,d2=d1[0]?[0,sg]:[sg,0];seg(bx+d2[0]*(wc>>1),by+d2[1]*(wc>>1),d2[0],d2[1],Math.round((1.5+h[3]*6)/X.CM))}
         for(let i=0;i<A.length;i++)if(A[i]===hallK)cnt[hallK]++}}
-    if(g.r&&X.opts.builder==='rect'){
+    if(X.opts.builder==='tree'&&g.t){
+    // drzewo podziałów (slicing tree): wolny obszar dzielony rekurencyjnie pionowo / poziomo; liście = pomieszczenia (z holem).
+    // Proporcja cięcia z metraży (liczone wolne kratki), kolejność pokoi i kierunki cięć z genomu – pokoje prostokątne z konstrukcji, bez szczelin.
+    const S=Math.max(1,Math.round(.5/X.CM)),[fx0,fy0,fx1,fy1]=X.fbox,ids2=[...Array(n).keys()].filter(k=>!missing[k].anchor).sort((p,q)=>g.o[p]-g.o[q]);let node=0;
+    const freeIn=(x0,y0,x1,y1)=>{let c=0;for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++)if(A[y*W+x]===-1)c++;return c};
+    const split=(list,x0,y0,x1,y1)=>{if(x1<x0||y1<y0)return;if(list.length===1){const k=list[0];let c=0;for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++){const i=y*W+x;if(A[i]===-1){A[i]=k;c++}}cnt[k]+=c;rect[k]=[x0,y0,x1,y1];return}
+      const nd=node++%g.t.length,cut=1+Math.floor(g.t[nd]*(list.length-1)),L1=list.slice(0,cut),L2=list.slice(cut),a1=L1.reduce((s,k)=>s+Math.max(1,tgt[k]),0),a2=L2.reduce((s,k)=>s+Math.max(1,tgt[k]),0),share=a1/(a1+a2);
+      const w=x1-x0+1,h=y1-y0+1,vert=g.d[nd]<.5?w>=h*.6:w>h*1.6,tot=freeIn(x0,y0,x1,y1);
+      if(vert){let acc=0,best=x0,bd=1e9;for(let x=x0;x<x1;x++){for(let y=y0;y<=y1;y++)if(A[y*W+x]===-1)acc++;if((x-x0+1)%S&&x!==x1-1)continue;const d=Math.abs(acc-share*tot);if(d<bd){bd=d;best=x}}split(L1,x0,y0,best,y1);split(L2,best+1,y0,x1,y1)}
+      else{let acc=0,best=y0,bd=1e9;for(let y=y0;y<y1;y++){for(let x=x0;x<=x1;x++)if(A[y*W+x]===-1)acc++;if((y-y0+1)%S&&y!==y1-1)continue;const d=Math.abs(acc-share*tot);if(d<bd){bd=d;best=y}}split(L1,x0,y0,x1,best);split(L2,x0,best+1,x1,y1)}};
+    const list=hallK>=0?[...ids2.filter(k=>k!==hallK)]:ids2;if(hallK>=0){list.splice(Math.floor((g.h[0]||0)*(list.length+1)),0,hallK);if((g.h[1]||0)>.4)list.splice(Math.floor((g.h[2]||0)*(list.length+1)),0,hallK)}
+    // hol może być dwoma prostokątami (korytarz z odnogą) – wtedy metraż dzielony na pół
+    const hallN=list.filter(k=>k===hallK).length;if(hallN>1)tgt[hallK]=Math.round(tgt[hallK]/hallN);split(list,fx0,fy0,fx1,fy1);if(hallN>1)tgt[hallK]*=hallN;
+    }else if(g.r&&X.opts.builder==='rect'){
     // prostokąty z genomu: środek (względem wolnego obszaru), proporcje i wielkość; malowane po kolei wg priorytetu tylko na wolnych kratkach.
     // Algorytm tylko miesza – co jest dobre, decyduje ocena.
     const S=Math.max(1,Math.round(.5/X.CM)),up=v=>Math.max(S,Math.round(v/S)*S),[fx0,fy0,fx1,fy1]=X.fbox;
@@ -172,7 +185,10 @@
       for(let s=y-1;s>=0&&A[s*W+x]===k;s--)v++;
       const m=Math.min(h,v);if(m<mn)mn=m;if(mn<=1)return mn}
     return mn===1e9?0:mn}
-  function score(X,A,full){condsOf(X);const {nMiss,types,ids,missing,code}=X,n=ids.length,K=X.CM,M=measure(X,A),{area,ext,sh,bb}=M;
+  // ile osobnych kawałków ma pomieszczenie (hol może mieć dwa prostokąty, nawet osobno)
+  function comps(A,k){const W=compsW;let c=0;const seen=new Uint8Array(A.length);for(let i=0;i<A.length;i++){if(A[i]!==k||seen[i])continue;c++;const q=[i];seen[i]=1;while(q.length){const j=q.pop(),x=j%W;for(const o of [j-W,j+W,x>0?j-1:-1,x<W-1?j+1:-1])if(o>=0&&o<A.length&&!seen[o]&&A[o]===k){seen[o]=1;q.push(o)}}}return c}
+  let compsW=1;
+  function score(X,A,full){condsOf(X);compsW=X.W;const {nMiss,types,ids,missing,code}=X,n=ids.length,K=X.CM,M=measure(X,A),{area,ext,sh,bb}=M;
     const shared=(a,b)=>a<0||b<0?0:(sh.get(a<b?a*512+b:b*512+a)||0)*K,C=id=>code.has(id)?code.get(id):-1;
     let pen=0;const notes=[],res=[],parts={};let p0=0;const part=name=>{parts[name]=(parts[name]||0)+pen-p0;p0=pen};
     const lowIn=new Array(nMiss).fill(0);if(X.opts&&X.opts.low&&X.opts.low.length)for(let i=0;i<A.length;i++){const k=A[i];if(k>=0&&k<nMiss&&X.low[i])lowIn[k]++}
@@ -181,7 +197,7 @@
         let sx=0,sy=0,c=0;for(let i=0;i<A.length;i++)if(A[i]===k){sx+=i%X.W;sy+=(i/X.W)|0;c++}const sh2=Math.hypot(sx/c-r.anchor.cx,sy/c-r.anchor.cy)*K;if(sh2>.5){pen+=Math.min(15,(sh2-.5)*8);notes.push(r.name+': przesunięty o '+sh2.toFixed(1)+' m')}}
       else if(t!=='hol'){const dev=(a-r.target)/r.target;if(Math.abs(dev)>.12)pen+=Math.min(20,(Math.abs(dev)-.12)*10);if(Math.abs(dev)>.4)notes.push(r.name+': '+fmt1(a)+' m² zamiast ~'+fmt1(r.target))}
       const b=bb[k],bw=(b[2]-b[0]+1),bh=(b[3]-b[1]+1),fill=area[k]/(bw*bh),ar=Math.max(bw,bh)/Math.min(bw,bh);
-      if(t!=='hol'){if(fill<.9)pen+=(.9-fill)*12;if(ar>2.2)pen+=(ar-2.2)*2;const cx=M.corners[k]-4;if(cx>0){pen+=Math.min(10,cx*.9);if(cx>=4)notes.push(r.name+': nieregularny kształt')}}else{const cx=M.corners[k]-6;if(cx>0){pen+=Math.min(10,cx*.8);if(cx>=6)notes.push(r.name+': poszarpany')}}
+      if(t!=='hol'){if(fill<.9)pen+=(.9-fill)*12;if(ar>2.2)pen+=(ar-2.2)*2;const cx=M.corners[k]-4;if(cx>0){pen+=Math.min(10,cx*.9);if(cx>=4)notes.push(r.name+': nieregularny kształt')}}else{const parts2=comps(A,k),cx=M.corners[k]-6-4*Math.max(0,Math.min(2,parts2)-1);if(parts2>2)pen+=(parts2-2)*4;if(cx>0){pen+=Math.min(10,cx*.8);if(cx>=6)notes.push(r.name+': poszarpany')}}
       const wd=width(X,A,k,bb)*K;if(wd<MINW[t]-.01){pen+=Math.min(8,2+(MINW[t]-wd)*3);notes.push(r.name+': za wąski ('+wd.toFixed(2)+' m)')}
       if(HAB.has(t)&&!(X.opts&&X.opts.attic)&&ext[k].any*K<1.2){pen+=6;notes.push(r.name+': bez ściany zewnętrznej (okno)')}}
     part('Metraże i kształty pokoi');
@@ -244,6 +260,7 @@
           for(let k=0;k<n&&budget>0;k++)for(let j=k+1;j<n&&budget>0;j++){const g2={...cur.g,[key]:cur.g[key].map(q=>q.slice())};[g2[key][k][0],g2[key][j][0]]=[g2[key][j][0],g2[key][k][0]];[g2[key][k][1],g2[key][j][1]]=[g2[key][j][1],g2[key][k][1]];if(tryG(g2))improved=true}
           for(let k=0;k<n&&budget>0;k++){const j=Math.floor(R()*n);if(j===k)continue;const g2={...cur.g,o:cur.g.o.slice()};[g2.o[k],g2.o[j]]=[g2.o[j],g2.o[k]];if(tryG(g2))improved=true}
           for(let k=0;k<6&&budget>0;k++)for(const d of [.08,-.08]){const g2={...cur.g,h:cur.g.h.slice()};g2.h[k]=cl(g2.h[k]+d);if(tryG(g2))improved=true}
+          if(X.opts.builder==='tree'&&cur.g.t)for(let k=0;k<cur.g.t.length&&budget>0;k++){for(const d of [.1,-.1]){const g2={...cur.g,t:cur.g.t.slice()};g2.t[k]=cl(g2.t[k]+d);if(tryG(g2))improved=true}const g3={...cur.g,d:cur.g.d.slice()};g3.d[k]=1-g3.d[k];if(tryG(g3))improved=true}
           await tick()}
         P[0]=cur;if(!live||cur.pen<live.pen)live=cur}
       for(const x of P.slice(0,4))if(!pool.some(y=>y.A.every((v,i)=>v===x.A[i])))pool.push(x);pool.sort((a,b)=>a.pen-b.pen);await tick()}
