@@ -418,6 +418,14 @@ const base=JSON.parse(fs.readFileSync(path.join(ROOT,'examples','uklad-domu-v7.j
   for(let i=0;i<40;i++){const g=GN.randomGenome(P,R);g.tpl=P.templates.findIndex(t=>t.L===true);const L=g.tpl>=0&&GN.build(P,g,true);if(L)o.push(L.blocks.filter(b=>b.blk!=='gar').reduce((a,b)=>a+b.w*b.h*.25,0)/want)}o.sort((a,b)=>a-b);
   ok(o.length>30&&o[o.length>>1]<1.9,'L z poddaszem: obrys parteru (z holem) w medianie '+(o[o.length>>1]||0).toFixed(2)+'× programu');
   ok(P.conditions.some(c=>c.type==='areaFit'&&c.severity==='hard'&&c.tol===.25),'oszczędność miejsca: twardo – dom najwyżej 25% większy od programu')}
+ // „Dokończ układ”: namalowane pomieszczenia zostają, brakujące z listy wypełniają puste kratki
+ {const FL=W.HouserFill,p0=W.HouserGrid.normalize(JSON.parse(require('fs').readFileSync(require('path').join(__dirname,'..','examples','bialy-dom-l.json'),'utf8'))),keep=new Set(['salon','wiatrolap','garaz','poza_obrysem']);
+  const p={...p0,state:{...p0.state,ground:p0.state.ground.map(v=>keep.has(v)?v:null)}},pr=FL.prepare(p,'ground');
+  ok(pr.ok&&pr.missing.length>=8&&pr.missing.some(r=>r.type==='hol')&&pr.missing.find(r=>r.id==='kuchnia')?.type==='kuchnia'&&Math.abs(pr.missing.reduce((a,r)=>a+r.target,0)-pr.freeArea)<.5,'dokończ układ: brakujące pomieszczenia z listy, metraże pasują do wolnego miejsca');
+  ok(!FL.prepare(p0,'ground').ok&&/pustych/.test(FL.prepare(p0,'ground').msg),'dokończ układ: bez pustych kratek – komunikat');
+  PENDING.push(FL.search(p,'ground',{timeMs:3000,seed:3}).then(r=>{const x=r.results[0],st=p.state.ground;
+   ok(r.ok&&r.results.length>=2&&x&&st.every((v,i)=>!v||x.state[i]===v)&&x.state.every(Boolean),'dokończ układ: namalowane kratki bez zmian, puste wypełnione ('+r.evals+' układów)');
+   ok(pr.missing.every(m=>x.state.includes(m.id))&&x.hardN>10&&x.hardN-x.fails>=x.hardN*.7,'dokończ układ: każde brakujące pomieszczenie na rzucie, warunki projektu '+(x.hardN-x.fails)+'/'+x.hardN)}).catch(e=>ok(false,'dokończ układ: '+e.message)))}
  // szukanie z limitem czasu: wiele prób, postęp, wyniki z różnych prób
  {const P=GN.program(W.HouserWizard.spec({mode:'rooms',storeys:'1'}));let prog=0;const t0=Date.now();
   PENDING.push(GN.search(P,{timeMs:4000,pop:30,polish:200,fixes:[{mirror:false},{mirror:true}],onProgress:()=>prog++}).then(r=>{ok(r.pool.length>=1&&r.evals>200&&prog>0&&Date.now()-t0<9000,'szukanie: '+r.tries+' prób, '+r.evals+' układów, postęp '+prog+'×');
