@@ -33,6 +33,7 @@
       door('ground','wiatrolap','hol','Wejście',['door','opening']),door('ground','hol','salon','Strefa dzienna',['door','opening']),door('ground','kuchnia','salon','Strefa dzienna',['opening'],2),
       door('ground','hol','lazienka_p','Łazienki'),door('ground','hol','tech','Gospodarcze'),door('ground','kuchnia','spizarnia','Gospodarcze'),
       door('upper','hol_gora','sypialnia1','Sypialnie'),door('upper','hol_gora','sypialnia2','Sypialnie'),door('upper','hol_gora','sypialnia3','Sypialnie'),door('upper','hol_gora','lazienka','Łazienki'),door('upper','sypialnia1','garderoba','Sypialnie'),
+      C({type:'exteriorOpening',floor:'ground',room:'wiatrolap',edge:'any',meters:1,types:['door'],group:'Wejścia'}),
       ...['salon','kuchnia'].map(room=>C({type:'exteriorOpening',floor:'ground',room,edge:'any',meters:1,types:['window','hst'],group:'Światło'})),
       ...['sypialnia1','sypialnia2','sypialnia3'].map(room=>C({type:'exteriorOpening',floor:'upper',room,edge:'any',meters:1,types:['window','hst'],group:'Światło'})),
       C({type:'maxParts',floor:'ground',room:'hol',value:2,group:'Kształt'}),C({type:'maxSideGlazing',floor:'ground',edge:'north',value:20,severity:'medium',group:'Światło'}),C({type:'maxSideGlazing',floor:'upper',edge:'north',value:20,severity:'medium',group:'Światło'}),C({type:'maxParts',floor:'upper',room:'hol_gora',value:2,group:'Kształt'}),

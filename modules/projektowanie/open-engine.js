@@ -42,7 +42,7 @@
         if(!best)break;links.push({a:best.r,b:null,cand:best.cand,t:'door',len:cellsFor(.9)});grow(best.r)}}
     // drzwi zewnętrzne: z warunków (exteriorOpening z drzwiami), inaczej wejście do wiatrołapu / holu i brama garażu
     const ext=[];for(const c of conds)if(c.type==='exteriorOpening'&&isRoom(c.room)&&area[c.room]&&(c.types||[]).includes('door'))ext.push({room:c.room,side:c.edge||'any',len:cellsFor(Math.max(+c.meters||1,1)),garage:type[c.room]==='garaz',rule:true});
-    if(f===(def.floorOrder||[])[0]){const ent=rooms.find(r=>type[r]==='wiatrolap')||rooms.find(r=>type[r]==='hol');if(ent&&!ext.some(e=>e.room===ent))ext.push({room:ent,side:'any',len:cellsFor(1),entrance:true});
+    if(f===(def.floorOrder||[])[0]){const ent=rooms.find(r=>type[r]==='wiatrolap')||rooms.find(r=>type[r]==='hol');if(ent&&!ext.some(e=>!e.garage))ext.push({room:ent,side:'any',len:cellsFor(1),entrance:true});
       const gar=rooms.find(r=>type[r]==='garaz');if(gar&&!ext.some(e=>e.room===gar))ext.push({room:gar,side:'any',len:cellsFor(2.75),garage:true})}
     // okna z warunków (exteriorOpening okno / HST) – minimum dla pokoju i strony
     const winRules=conds.filter(c=>c.type==='exteriorOpening'&&isRoom(c.room)&&area[c.room]&&!(c.types||[]).includes('door'));
