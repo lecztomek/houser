@@ -429,7 +429,7 @@ const base=JSON.parse(fs.readFileSync(path.join(ROOT,'examples','uklad-domu-v7.j
  // „Dokończ układ” na piętrze: tylko nad wnętrzem parteru, wejście od schodów, skosy poddasza nie liczą się do metrażu
  {const FL=W.HouserFill,p0=W.HouserGrid.normalize(JSON.parse(require('fs').readFileSync(require('path').join(__dirname,'..','examples','dom-z-poddaszem.json'),'utf8')));
   const p={...p0,state:{...p0.state,upper:p0.state.upper.map(v=>v==='schody'?v:null)}},g=p.grid,low=[];for(let i=0;i<g.width*g.height;i++)if(i%g.width<4)low.push(i);
-  const pr=FL.prepare(p,'upper',{low,attic:true}),pr0=FL.prepare(p,'upper');ok(pr.ok&&pr.missing.length===7&&pr.effArea<pr.freeArea&&pr0.effArea===pr0.freeArea&&pr.freeArea<=p0.state.ground.filter(Boolean).length*g.cellMeters**2+1e-6,'dokończ układ – piętro: wolne tylko nad parterem, skosy poza metrażem');
+  const pr=FL.prepare(p,'upper',{low,attic:true}),pr0=FL.prepare(p,'upper');ok(pr.ok&&pr.missing.length===7&&pr.lowArea>0&&pr0.lowArea===0&&pr.freeArea<=p0.state.ground.filter(Boolean).length*g.cellMeters**2+1e-6,'dokończ układ – piętro: wolne tylko nad parterem, skosy poza metrażem');
   PENDING.push(FL.search(p,'upper',{timeMs:2500,seed:5,low,attic:true}).then(r=>{const x=r.results[0],ins=p0.state.ground.map(Boolean);
    ok(r.ok&&x&&x.state.every((v,i)=>!v||ins[i])&&pr.missing.every(m=>x.state.includes(m.id))&&x.state.includes('schody'),'dokończ układ – piętro: wszystkie pomieszczenia, schody na miejscu, nic poza obrysem parteru')}).catch(e=>ok(false,'dokończ układ – piętro: '+e.message)))}
  // nowy dom: typowa lista pomieszczeń i podstawowe zasady (tylko istniejące pomieszczenia, typy otworów z definicji)
@@ -437,6 +437,12 @@ const base=JSON.parse(fs.readFileSync(path.join(ROOT,'examples','uklad-domu-v7.j
   ok(ids('ground').length>=6&&ids('upper').length>=5&&['wiatrolap','hol','salon','kuchnia'].every(id=>ids('ground').includes(id))&&ids('upper').some(id=>/sypialnia/.test(id)),'nowy dom: podstawowa lista pomieszczeń parteru i piętra');
   ok(d.conditions.length>=15&&d.conditions.every(c=>[c.room,c.a,c.b,c.startRoom,...(c.rooms||[])].filter(Boolean).every(id=>ids(c.floor).includes(id))&&(c.types||[]).every(t=>tps.includes(t))&&JSON.stringify(D.normalizeCondition(c,d).types||null)===JSON.stringify(c.types||null)),'nowy dom: podstawowe zasady dotyczą istniejących pomieszczeń');
   const p=D.projectFromDefinition(d),pr=W.HouserFill.prepare(p,'ground');ok(pr.ok&&pr.missing.length===ids('ground').length,'nowy dom: „Dokończ układ” od razu ma co rozłożyć')}
+ // „Dokończ układ” – kotwice: narysowane pokoje można lekko poprawić (przesunięcie do ~0,5 m, metraż ~12%); za mała lista – ostrzeżenie
+ {const D=W.HouserDefinition,d=D.emptyDefinition();d.grid={width:56,height:44,cellMeters:.25};const p=D.projectFromDefinition(d),g=p.grid;
+  for(let y=24;y<44;y++)for(let x=34;x<56;x++)p.state.ground[y*g.width+x]='salon';
+  const pr=W.HouserFill.prepare(p,'ground',{adjust:true}),pr0=W.HouserFill.prepare(p,'ground');ok(pr.missing.some(r=>r.id==='salon'&&r.anchor)&&!pr0.missing.some(r=>r.id==='salon')&&/Dodaj pomieszczenia/.test(pr0.warn||''),'dokończ układ: narysowany salon jako kotwica, ostrzeżenie o za małej liście');
+  PENDING.push(W.HouserFill.search(p,'ground',{timeMs:2500,seed:7,adjust:true}).then(r=>{const x=r.results[0];let sx=0,sy=0,c=0;x.state.forEach((v,i)=>{if(v==='salon'){sx+=i%g.width;sy+=(i/g.width)|0;c++}});
+   const a=c*g.cellMeters**2,sh=Math.hypot(sx/c-44.5,sy/c-33.5)*g.cellMeters;ok(Math.abs(a-27.5)/27.5<=.2&&sh<=1,'dokończ układ: kotwica salonu w miejscu ('+sh.toFixed(2)+' m) i z metrażem '+a.toFixed(1)+' m²')}).catch(e=>ok(false,'kotwice: '+e.message)))}
  // szukanie z limitem czasu: wiele prób, postęp, wyniki z różnych prób
  {const P=GN.program(W.HouserWizard.spec({mode:'rooms',storeys:'1'}));let prog=0;const t0=Date.now();
   PENDING.push(GN.search(P,{timeMs:4000,pop:30,polish:200,fixes:[{mirror:false},{mirror:true}],onProgress:()=>prog++}).then(r=>{ok(r.pool.length>=1&&r.evals>200&&prog>0&&Date.now()-t0<9000,'szukanie: '+r.tries+' prób, '+r.evals+' układów, postęp '+prog+'×');

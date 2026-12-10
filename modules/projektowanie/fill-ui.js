@@ -22,7 +22,8 @@
   const fmt=(v,d=1)=>Number(v).toFixed(d).replace('.',',');
   function project(){return B().payload()}
   // poddasze: skosy (kratki poniżej 1,4 m) i okna dachowe zamiast okien w ścianie
-  function opt(){const b=B(),at=!!(b.attic&&b.attic());return {attic:at,low:at&&b.lowCells?b.lowCells():[]}}
+  let adjust=(()=>{try{return localStorage.getItem('houser:fill:adjust')!=='0'}catch(_){return true}})();
+  function opt(){const b=B(),at=!!(b.attic&&b.attic());return {attic:at,low:at&&b.lowCells?b.lowCells():[],adjust}}
   const P={get floor(){return B().floor()},get W(){return B().W()},get H(){return B().H()},get C2(){return B().cellM2()}};
   function color(id){return B().roomDef(id,P.floor)?.color||'#cbd5e1'}
   function draw(cv,st,big){const s=big?Math.max(4,Math.min(14,Math.floor(900/P.W))):Math.max(2,Math.floor(170/P.W));cv.width=P.W*s;cv.height=P.H*s;const c=cv.getContext('2d');c.fillStyle='#f8fafc';c.fillRect(0,0,cv.width,cv.height);
@@ -34,11 +35,13 @@
   function render(){if(!box)return;const pr=F.prepare(project(),P.floor,opt()),fd=box.querySelector('.fd');
     let h='<h2>'+esc(t('Dokończ układ'))+'</h2>';
     if(!pr.ok){fd.innerHTML=h+'<p class="sub">'+esc(t(pr.msg))+'</p><div class="row"><span></span><button id="fdClose">'+esc(t('Zamknij'))+'</button></div>';bind();return}
-    h+='<p class="sub">'+esc(t('Twoje namalowane pomieszczenia zostają bez zmian. Kreator rozłoży w pustych kratkach te z listy, których jeszcze nie ma na rzucie – według warunków projektu. Drzwi i okna dobierzesz potem.'))+'</p>';
-    h+='<div class="chips">'+pr.missing.map(r=>'<span class="chip"><span class="sw" style="background:'+esc(r.color||'#ccc')+'"></span>'+esc(r.name)+(r.type==='hol'?'':' · ~'+fmt(r.target,0)+' m²')+'</span>').join('')+'</div>';
-    h+='<div class="small" style="margin-bottom:6px">'+esc(t('Wolne miejsce'))+': '+fmt(pr.freeArea,1)+' m²'+(pr.effArea<pr.freeArea-.01?' · '+esc(t('pod skosami poniżej 1,4 m'))+': '+fmt(pr.freeArea-pr.effArea,1)+' m² ('+esc(t('nie liczy się do metrażu'))+')':'')+'</div>';
+    h+='<p class="sub">'+esc(t('Kreator rozłoży w pustych kratkach pomieszczenia z listy, których jeszcze nie ma na rzucie – według warunków projektu. Twoje narysowane (✎) może lekko poprawić albo zostawić bez zmian. Drzwi i okna dobierzesz potem.'))+'</p>';
+    h+='<div class="row" style="margin:0 0 10px"><span class="small">'+esc(t('Twoje narysowane pomieszczenia'))+'</span><span class="seg"><button data-adj="0" class="'+(adjust?'':'on')+'">'+esc(t('bez zmian'))+'</button><button data-adj="1" class="'+(adjust?'on':'')+'">'+esc(t('mogę lekko poprawić (±0,5 m, ~12% metrażu)'))+'</button></span></div>';
+    h+='<div class="chips">'+pr.missing.map(r=>'<span class="chip"><span class="sw" style="background:'+esc(r.color||'#ccc')+'"></span>'+(r.anchor?'✎ ':'')+esc(r.name)+(r.type==='hol'?'':' · ~'+fmt(r.target,0)+' m²')+'</span>').join('')+'</div>';
+    if(pr.warn)h+='<p class="sub mid" style="font-weight:600">⚠ '+esc(pr.warn)+'</p>';
+    h+='<div class="small" style="margin-bottom:6px">'+esc(t('Wolne miejsce'))+': '+fmt(pr.freeArea,1)+' m²'+(pr.lowArea>.01?' · '+esc(t('pod skosami poniżej 1,4 m'))+': '+fmt(pr.lowArea,1)+' m² ('+esc(t('nie liczy się do metrażu'))+')':'')+'</div>';
     if(busy){h+='<div class="bar"><i id="fdBar"></i></div><div class="row"><span id="fdInfo" class="small"></span><button id="fdStop">'+esc(t('Wystarczy – pokaż wyniki'))+'</button></div><div class="big"><canvas id="fdLive"></canvas></div>';fd.innerHTML=h;bind();return}
-    if(res&&res.results.length){h+='<div class="vars">'+res.results.map((x,i)=>'<div class="var'+(i===sel?' on':'')+'" data-v="'+i+'"><canvas></canvas><div class="m"><b class="'+(x.fails?'mid':'good')+'">'+fmt(x.score)+' / 10</b><span class="'+(x.fails?'bad':'good')+'">'+(x.hardN?(x.hardN-x.fails)+' / '+x.hardN:'✓')+'</span></div></div>').join('')+'</div>';
+    if(res&&res.results.length){h+='<div class="vars">'+res.results.map((x,i)=>'<div class="var'+(i===sel?' on':'')+'" data-v="'+i+'"><canvas></canvas><div class="m"><b class="'+(x.fails?'mid':'good')+'">'+fmt(x.score)+' / 10</b><span class="small" title="'+esc(t('suma ścian wewnętrznych'))+'">▭ '+fmt(x.wall||0,0)+' m</span><span class="'+(x.fails?'bad':'good')+'">'+(x.hardN?(x.hardN-x.fails)+' / '+x.hardN:'✓')+'</span></div></div>').join('')+'</div>';
       if(sel>=0){const x=res.results[sel];h+='<div class="big"><canvas id="fdBig"></canvas></div>';
         const bad=x.res.filter(r=>!r.ok),good=x.res.filter(r=>r.ok);h+='<ul class="rep">'+[...bad,...good].map(r=>'<li class="'+(r.ok?'good':r.severity==='hard'?'bad':'mid')+'">'+(r.ok?'✓ ':'✗ ')+esc(r.label)+(r.detail&&!r.ok?' <span class="small">('+esc(r.detail)+')</span>':'')+'</li>').join('')+(x.notes||[]).map(n=>'<li class="mid">• '+esc(n)+'</li>').join('')+'</ul>';
         h+='<p class="small">'+esc(t('Zasady o drzwiach i oknach sprawdzamy jako wspólną ścianę / ścianę zewnętrzną – same otwory wstawisz potem.'))+'</p>'}}
@@ -53,6 +56,7 @@
     q('fdGo')&&(q('fdGo').onclick=()=>run(null));q('fdRef')&&(q('fdRef').onclick=()=>run(res.results[sel].g));
     q('fdApply')&&(q('fdApply').onclick=apply);
     box.querySelectorAll('[data-tm]').forEach(b=>b.onclick=()=>{tm=+b.dataset.tm;render()});
+    box.querySelectorAll('[data-adj]').forEach(b=>b.onclick=()=>{adjust=b.dataset.adj==='1';try{localStorage.setItem('houser:fill:adjust',adjust?'1':'0')}catch(_){}res=null;sel=-1;render()});
     box.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>{sel=+b.dataset.v;render()})}
   async function run(from){busy=true;stopReq=false;render();const p=project(),T0=Date.now();
     const r=await F.search(p,P.floor,{...opt(),timeMs:tm,from,stop:()=>stopReq,onProgress:i=>{if(!box)return;const b=box.querySelector('#fdBar');if(b)b.style.width=Math.min(100,i.t/i.tm*100)+'%';const inf=box.querySelector('#fdInfo');if(inf)inf.textContent=t('Sprawdzone układy')+': '+i.evals.toLocaleString()+' · '+t('próby')+': '+i.tries+' · '+Math.round(i.t/1000)+' s';
