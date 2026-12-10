@@ -202,12 +202,19 @@
       if(HAB.has(t)&&!(X.opts&&X.opts.attic)&&ext[k].any*K<1.2){pen+=6;notes.push(r.name+': bez ściany zewnętrznej (okno)')}}
     part('Metraże i kształty pokoi');
     // dojście od wejścia przez pomieszczenia przechodnie (wspólna ściana min. 0,8 m = miejsce na drzwi)
-    const isPass=k=>PASS.has(types[k]),all=[...Array(n).keys()],entry=all.filter(k=>types[k]==='wiatrolap'||types[k]==='schody'),start=entry.length?entry:all.filter(k=>types[k]==='hol');
-    const reach=st=>{const seen=new Set(st),q=[...st];while(q.length){const k=q.pop();if(!isPass(k)&&!st.includes(k))continue;for(let o=0;o<n;o++)if(!seen.has(o)&&shared(k,o)>=.8){seen.add(o);q.push(o)}}return seen};
+    // graf dojścia: każda osobna część holu to osobny węzeł (druga część holu musi mieć własne połączenie z wejściem)
+    const NT=types.slice(),node=Int32Array.from(A),Wd=X.W;{const vis=new Uint8Array(A.length);for(let k=0;k<n;k++){if(types[k]!=='hol')continue;let first=true;
+      for(let i0=0;i0<A.length;i0++){if(A[i0]!==k||vis[i0])continue;const id=first?k:NT.push('hol')-1;first=false;const q=[i0];vis[i0]=1;
+        while(q.length){const j=q.pop();node[j]=id;const x=j%Wd;for(const o of [j-Wd,j+Wd,x>0?j-1:-1,x<Wd-1?j+1:-1])if(o>=0&&o<A.length&&!vis[o]&&A[o]===k){vis[o]=1;q.push(o)}}}}}
+    const NE=new Map();for(let i=0;i<A.length;i++){const a=node[i];if(a<0)continue;const x=i%Wd;for(const j of [x<Wd-1?i+1:-1,i+Wd<A.length?i+Wd:-1]){if(j<0)continue;const b=node[j];if(b<0||b===a)continue;const key=a<b?a*4096+b:b*4096+a;NE.set(key,(NE.get(key)||0)+1)}}
+    const NN=NT.length,nsh=(a,b)=>(NE.get(a<b?a*4096+b:b*4096+a)||0)*K;
+    const isPass=v=>PASS.has(NT[v]),all=[...Array(NN).keys()],entry=all.filter(v=>NT[v]==='wiatrolap'||NT[v]==='schody'),start=entry.length?entry:all.filter(v=>NT[v]==='hol').slice(0,1);
+    const reach=st=>{const seen=new Set(st),q=[...st];while(q.length){const v=q.pop();if(!isPass(v)&&!st.includes(v))continue;for(let o=0;o<NN;o++)if(!seen.has(o)&&nsh(v,o)>=.8){seen.add(o);q.push(o)}}return seen};
     const seen=reach(start);
     for(let k=0;k<nMiss;k++){if(!area[k]||!start.length)continue;const via=FROM[types[k]]||[];
-      const okFrom=!via.length||all.some(o=>o!==k&&via.includes(types[o])&&shared(k,o)>=.8&&seen.has(o));
+      const okFrom=!via.length||all.some(o=>o!==k&&via.includes(NT[o])&&nsh(k,o)>=.8&&seen.has(o));
       if(!seen.has(k)||!okFrom){pen+=8;notes.push(missing[k].name+': brak dojścia')}}
+    for(let v=n;v<NN;v++)if(start.length&&!seen.has(v)){pen+=10;notes.push('druga część holu bez połączenia z wejściem')}
     part('Dojście');
     for(let k=0;k<nMiss;k++)if(types[k]==='hol'&&ext[k].any*K>3){pen+=Math.min(6,(ext[k].any*K-3)*.4);notes.push(missing[k].name+': zabiera ścianę zewnętrzną')}
     part('Hol');
