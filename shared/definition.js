@@ -20,10 +20,25 @@
   const roomName=(d,f,id)=>rooms(d,f).find(r=>r.id===id)?.name||id||'?';
 
   // Nowa, pusta definicja (gdy ktoś zaczyna od zera)
+  // nowy dom: typowa lista pomieszczeń (parter: strefa dzienna, góra: sypialnie) i kilka podstawowych zasad – do zmiany w Pomieszczeniach i Warunkach
   function emptyDefinition(){
+    const R=(id,name,color)=>({id,name,color,kind:'room'});
+    const ground=[R('wiatrolap','Wiatrołap','#a8a29e'),R('hol','Hol','#d6d3d1'),R('salon','Salon z jadalnią','#22c55e'),R('kuchnia','Kuchnia','#14b8a6'),R('lazienka_p','Łazienka','#60a5fa'),R('tech','Pom. techniczne','#64748b'),R('spizarnia','Spiżarnia','#eab308')];
+    const upper=[R('hol_gora','Hol piętra','#d6d3d1'),R('sypialnia1','Sypialnia główna','#ef4444'),R('sypialnia2','Sypialnia 2','#f97316'),R('sypialnia3','Sypialnia 3','#fb7185'),R('lazienka','Łazienka','#3b82f6'),R('garderoba','Garderoba','#a16207')];
+    const C=(o)=>({severity:'hard',enabled:true,label:'',...o});
+    const area=(floor,room,value)=>C({type:'minArea',floor,room,value,group:'Powierzchnie'}),door=(floor,a,b,group,types,meters)=>C({type:'openingBetween',floor,a,b,types:types||['door'],meters:meters||.8,group});
+    const conditions=[area('ground','wiatrolap',3.5),area('ground','salon',25),area('ground','kuchnia',8),area('ground','lazienka_p',3.5),area('ground','tech',4),
+      area('upper','sypialnia1',13),area('upper','sypialnia2',10),area('upper','sypialnia3',10),area('upper','lazienka',5),
+      C({type:'minRoomWidth',floor:'upper',room:'sypialnia1',meters:3,group:'Szerokości'}),C({type:'minRoomWidth',floor:'ground',room:'hol',meters:1.2,group:'Szerokości'}),
+      door('ground','wiatrolap','hol','Wejście',['door','opening']),door('ground','hol','salon','Strefa dzienna',['door','opening']),door('ground','kuchnia','salon','Strefa dzienna',['opening'],2),
+      door('ground','hol','lazienka_p','Łazienki'),door('ground','hol','tech','Gospodarcze'),door('ground','kuchnia','spizarnia','Gospodarcze'),
+      door('upper','hol_gora','sypialnia1','Sypialnie'),door('upper','hol_gora','sypialnia2','Sypialnie'),door('upper','hol_gora','sypialnia3','Sypialnie'),door('upper','hol_gora','lazienka','Łazienki'),door('upper','sypialnia1','garderoba','Sypialnie'),
+      ...['salon','kuchnia'].map(room=>C({type:'exteriorOpening',floor:'ground',room,edge:'any',meters:1,types:['window','hst'],group:'Światło'})),
+      ...['sypialnia1','sypialnia2','sypialnia3'].map(room=>C({type:'exteriorOpening',floor:'upper',room,edge:'any',meters:1,types:['window','hst'],group:'Światło'})),
+      C({type:'reachableRooms',floor:'ground',startRoom:'wiatrolap',rooms:ground.map(r=>r.id),types:['door','opening'],group:'Komunikacja'})];
     return {version:7,name:'Nowy dom',grid:{width:36,height:36,cellMeters:.25},floorOrder:['ground','upper'],
-      floors:{ground:{name:'Parter',rooms:[{id:'salon',name:'Salon',color:'#fb7185',kind:'room'}]},upper:{name:'Piętro / poddasze',rooms:[{id:'sypialnia',name:'Sypialnia',color:'#60a5fa',kind:'room'}]}},
-      conditions:[],validationLevels:DEFAULT_LEVELS,openingTypes:DEFAULT_OPENING_TYPES};
+      floors:{ground:{name:'Parter',rooms:ground},upper:{name:'Piętro / poddasze',rooms:upper}},
+      conditions,validationLevels:DEFAULT_LEVELS,openingTypes:DEFAULT_OPENING_TYPES};
   }
   function isDefinition(o){return !!(o&&o.floors&&o.grid&&!o.state&&!o.definitionSnapshot)}
   // Projekt (format eksportu) zbudowany z samej definicji – rzut pusty

@@ -61,7 +61,7 @@ td.num{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
     <h3>Projekt</h3>
     <div class="row">
       <label class="btn primary">Wczytaj definicję lub projekt<input id="file" type="file" accept="application/json,.json" hidden></label>
-      <button id="newDef" class="btn">Nowa pusta definicja</button>
+      <button id="newDef" class="btn">Nowa definicja (typowe pomieszczenia)</button>
     </div>
     <div class="row" style="margin-top:7px">
       <button id="exportDef" class="btn" disabled>Eksportuj definicję</button>
@@ -110,7 +110,7 @@ function renderSide(){
   const has=!!project;
   $('exportDef').disabled=!has;$('exportProj').disabled=!has;$('defSection').hidden=!has;$('floorSection').hidden=!has;
   $('status').innerHTML=has?'<b>'+(source==='plik'?'Wczytany plik':'Bieżący projekt')+'</b> – zmiany zapisują się automatycznie i od razu trafiają do pozostałych modułów.'
-    :'Brak projektu. Wczytaj plik definicji (np. <i>definicja-domu-v7.json</i> z przykładów) albo zacznij od pustej definicji.';
+    :'Brak projektu. Wczytaj plik definicji (np. <i>definicja-domu-v7.json</i> z przykładów) albo zacznij od nowej definicji z typowymi pomieszczeniami.';
   if(!has)return;
   if(document.activeElement!==$('defName'))$('defName').value=def().name||'';
   $('floorTabs').innerHTML='';
@@ -166,7 +166,7 @@ function download(obj,name){const a=document.createElement('a');a.href=URL.creat
 const stamp=()=>{const d=new Date(),p2=n=>String(n).padStart(2,'0');return [d.getFullYear(),p2(d.getMonth()+1),p2(d.getDate()),p2(d.getHours()),p2(d.getMinutes())].join('-')};
 $('exportDef').onclick=()=>project&&download(def(),'dom-definicja-'+stamp()+'.json');
 $('exportProj').onclick=()=>project&&download(project,'dom-uklad-v7-'+stamp()+'.json');
-$('newDef').onclick=()=>{if(project&&!confirm('Zacząć nowy projekt od pustej definicji? Bieżący projekt zostanie zastąpiony (wyeksportuj go wcześniej, jeśli chcesz go zachować).'))return;setProject(D.projectFromDefinition(D.emptyDefinition()),'store');save()};
+$('newDef').onclick=()=>{if(project&&!confirm('Zacząć nowy projekt od typowej listy pomieszczeń? Bieżący projekt zostanie zastąpiony (wyeksportuj go wcześniej, jeśli chcesz go zachować).'))return;setProject(D.projectFromDefinition(D.emptyDefinition()),'store');save()};
 $('file').addEventListener('change',async e=>{const f=e.target.files?.[0];if(!f)return;try{const o=JSON.parse(await f.text());let p;if(o.definitionSnapshot)p=o;else if(D.isDefinition(o))p=D.projectFromDefinition(o);else throw new Error('to nie jest definicja ani projekt domu');setProject(p,'plik');save()}catch(err){alert('Nie udało się wczytać pliku: '+err.message)}e.target.value=''});
 
 function renderAll(){renderSide();renderContent()}
