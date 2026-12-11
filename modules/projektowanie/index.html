@@ -62,6 +62,7 @@ select,input[type="number"],input[type="text"],input[type="search"]{border:1px s
       <div class="layerbar">
         <label class="layerToggle"><input id="showOpenings" type="checkbox" checked> Otwory</label>
         <label class="layerToggle"><input id="showChimney" type="checkbox" checked> Komin</label>
+        <label class="layerToggle"><input id="showLabels" type="checkbox" checked> Nazwy pomieszczeń</label>
       </div>
       <div class="settingsbar">
         <label>Góra siatki = <select id="topDirection"><option value="north">Północ</option><option value="east">Wschód</option><option value="south">Południe</option><option value="west">Zachód</option></select></label>
@@ -88,6 +89,7 @@ select,input[type="number"],input[type="text"],input[type="search"]{border:1px s
             <span id="compassTop" class="compass top">N</span><span id="compassRight" class="compass right">E</span><span id="compassBottom" class="compass bottom">S</span><span id="compassLeft" class="compass left">W</span>
             <svg id="outdoorSvg" class="overlaySvg outdoorSvg" aria-label="Tarasy i pergole"></svg>
             <div id="plan" class="plan" aria-label="Siatka domu"></div>
+            <svg id="labelSvg" class="overlaySvg" style="z-index:3;pointer-events:none" aria-label="Nazwy pomieszczeń"></svg>
             <svg id="structureSvg" class="overlaySvg structureSvg" aria-label="Komin"></svg>
             <svg id="furnitureSvg" class="overlaySvg furnitureSvg" aria-label="Meble"></svg><svg id="slopeSvg" class="overlaySvg" style="z-index:2;pointer-events:none" aria-label="Skosy dachu"></svg><svg id="stairsSvg" class="overlaySvg" style="z-index:6;pointer-events:none" aria-label="Schody"></svg>
             <svg id="edgeSvg" class="overlaySvg edgeSvg" aria-label="Drzwi i okna"></svg>
@@ -203,7 +205,7 @@ let floor=null,brush=null,mode='room',edgeTool=null,painting=false,dragErase=fal
 let orientation={top:'north'},elevationSettings={...HouserModel.DEF};
 const OUTDOOR_MARGIN_CELLS=8;
 let furnitureDrag=null,outdoorDrag=null;
-const visibility={openings:true,chimney:true,furniture:false,outdoor:false}; // meble i tarasy mają własne moduły
+const visibility={openings:true,chimney:true,labels:true,furniture:false,outdoor:false}; // meble i tarasy mają własne moduły
 let activeView='plan',selectedConditionIndex=0,selectedRoomEditIndex=0,roomEditorFloor='ground';
 
 const $=id=>document.getElementById(id);
@@ -372,7 +374,7 @@ function renderModeBar(){modeBar.innerHTML='<span class="modeLabel">TRYB:</span>
 }
 function renderCompass(){const m=cardinalMap();$('compassTop').textContent=DIR_SHORT[m.top];$('compassRight').textContent=DIR_SHORT[m.right];$('compassBottom').textContent=DIR_SHORT[m.bottom];$('compassLeft').textContent=DIR_SHORT[m.left];for(const [side,id] of [['top','compassTop'],['right','compassRight'],['bottom','compassBottom'],['left','compassLeft']])$(id).title=DIR_PL[m[side]];}
 function applyCellStyle(c,id,def){c.classList.toggle('nicheCell',!!(id&&isExteriorVoid(floor,id)));if(id&&isExteriorVoid(floor,id)){c.style.background='';c.title=def.name+': '+roomArea(floor,id).toFixed(2)+' m² — wnęka zewnętrzna';}else{c.style.background=def?def.color:'#fff';c.title=id?(def.name+': '+roomArea(floor,id).toFixed(2)+' m²'):'Puste';}}
-function renderPlan(){plan.innerHTML='';plan.style.setProperty('--px',PX+'px');const gvN=viewCells();plan.classList.toggle('gv',gvN>1);plan.style.gridTemplateColumns='repeat('+W+','+PX+'px)';plan.style.gridTemplateRows='repeat('+H+','+PX+'px)';const arr=state[floor];for(let i=0;i<arr.length;i++){const c=document.createElement('div');c.className='cell';if(gvN>1){if((i%W+1)%gvN===0)c.classList.add('gr');if((Math.floor(i/W)+1)%gvN===0)c.classList.add('gb')}c.dataset.i=i;const id=arr[i],def=id?roomDef(id,floor):null;applyCellStyle(c,id,def);selMark(c,i);plan.appendChild(c);}paintedInfo.textContent='Obrys '+(W*CELL_M).toFixed(2)+' × '+(H*CELL_M).toFixed(2)+' m: wnętrze '+paintedArea(floor).toFixed(2)+' m²; wnęki '+nicheArea(floor).toFixed(2)+' m²; komin '+(chimney.size*CELL_M2).toFixed(2)+' m²';floorLabel.textContent=floorDef(floor).name+' | góra rzutu: '+DIR_PL[orientation.top];renderCompass();renderStructureOverlay();renderFurnitureOverlay();renderEdgeOverlay();}
+function renderPlan(){plan.innerHTML='';plan.style.setProperty('--px',PX+'px');const gvN=viewCells();plan.classList.toggle('gv',gvN>1);plan.style.gridTemplateColumns='repeat('+W+','+PX+'px)';plan.style.gridTemplateRows='repeat('+H+','+PX+'px)';const arr=state[floor];for(let i=0;i<arr.length;i++){const c=document.createElement('div');c.className='cell';if(gvN>1){if((i%W+1)%gvN===0)c.classList.add('gr');if((Math.floor(i/W)+1)%gvN===0)c.classList.add('gb')}c.dataset.i=i;const id=arr[i],def=id?roomDef(id,floor):null;applyCellStyle(c,id,def);selMark(c,i);plan.appendChild(c);}paintedInfo.textContent='Obrys '+(W*CELL_M).toFixed(2)+' × '+(H*CELL_M).toFixed(2)+' m: wnętrze '+paintedArea(floor).toFixed(2)+' m²; wnęki '+nicheArea(floor).toFixed(2)+' m²; komin '+(chimney.size*CELL_M2).toFixed(2)+' m²';floorLabel.textContent=floorDef(floor).name+' | góra rzutu: '+DIR_PL[orientation.top];renderCompass();renderStructureOverlay();renderFurnitureOverlay();renderEdgeOverlay();renderLabels();}
 function selMark(c,i){const st=state[floor],id=st[i],on=!!id&&id===brush&&mode==='room';c.classList.toggle('selectedRoom',on);if(!on){c.classList.remove('sT','sB','sL','sR');return}
   const x=i%W,y=Math.floor(i/W),o=j=>st[j]!==id;c.classList.toggle('sT',y===0||o(i-W));c.classList.toggle('sB',y===H-1||o(i+W));c.classList.toggle('sL',x===0||o(i-1));c.classList.toggle('sR',x===W-1||o(i+1))}
 function refreshCell(i){const c=plan.querySelector('.cell[data-i="'+i+'"]');if(!c)return;const id=state[floor][i],def=id?roomDef(id,floor):null;applyCellStyle(c,id,def);const x=i%W;for(const j of [i,i-W,i+W,x>0?i-1:-1,x<W-1?i+1:-1]){if(j<0||j>=W*H)continue;const e=j===i?c:plan.children[j];if(e)selMark(e,j)}}
@@ -380,6 +382,14 @@ function svgLine(x1,y1,x2,y2,attrs={}){const l=document.createElementNS(NS,'line
 function svgRect(x,y,w,h,attrs={}){const r=document.createElementNS(NS,'rect');r.setAttribute('x',x);r.setAttribute('y',y);r.setAttribute('width',w);r.setAttribute('height',h);for(const[k,v]of Object.entries(attrs))r.setAttribute(k,v);return r;}
 function edgeCoords(k){const e=parseEdgeKey(k);return e.o==='v'?{x1:e.x*PX,y1:e.y*PX,x2:e.x*PX,y2:(e.y+1)*PX}:{x1:e.x*PX,y1:e.y*PX,x2:(e.x+1)*PX,y2:e.y*PX};}
 function allEdgeKeys(){const a=[];for(let x=0;x<=W;x++)for(let y=0;y<H;y++)a.push(edgeKey('v',x,y));for(let y=0;y<=H;y++)for(let x=0;x<W;x++)a.push(edgeKey('h',x,y));return a;}
+// nazwy pomieszczeń na rzucie: w najszerszym miejscu pokoju (najdalej od jego krawędzi), tylko gdy pokój ma więcej niż 4 kratki widoku
+function renderLabels(){const svg=$('labelSvg');if(!svg)return;svg.innerHTML='';setupOverlay(svg);if(!visibility.labels||!definition)return;const arr=state[floor],n=viewCells(),minCells=4*n*n;
+  const dist=new Int32Array(W*H).fill(0),q=[];for(let i=0;i<W*H;i++){const v=arr[i];if(!v)continue;const x=i%W,y=(i/W)|0;if(x===0||y===0||x===W-1||y===H-1||arr[i-1]!==v||arr[i+1]!==v||arr[i-W]!==v||arr[i+W]!==v){dist[i]=1;q.push(i)}}
+  for(let h=0;h<q.length;h++){const i=q[h],x=i%W,v=arr[i];for(const j of [x>0?i-1:-1,x<W-1?i+1:-1,i-W,i+W]){if(j<0||j>=W*H||arr[j]!==v||dist[j])continue;dist[j]=dist[i]+1;q.push(j)}}
+  const best={},cnt={};for(let i=0;i<W*H;i++){const v=arr[i];if(!v)continue;cnt[v]=(cnt[v]||0)+1;if(!best[v]||dist[i]>dist[best[v]])best[v]=i}
+  for(const [id,i] of Object.entries(best)){const d=roomDef(id,floor);if(!d||cnt[id]<=minCells||isExteriorVoid(floor,id))continue;const room=Math.max(1,dist[i]*2-1)*PX,name=d.name||id,fs=Math.max(9,Math.min(15,room/Math.max(4,name.length)*1.7)),tw=name.length*fs*.58/2+3,x=Math.max(tw,Math.min(W*PX-tw,(i%W+.5)*PX)),y=Math.max(fs,Math.min(H*PX-fs*1.3,((i/W|0)+.5)*PX));
+    const t=document.createElementNS(NS,'text');t.setAttribute('x',x);t.setAttribute('y',y);t.setAttribute('text-anchor','middle');t.setAttribute('font-size',fs);t.setAttribute('font-weight','700');t.setAttribute('fill','#0f172a');t.setAttribute('stroke','rgba(255,255,255,.85)');t.setAttribute('stroke-width','3');t.setAttribute('paint-order','stroke');t.setAttribute('style','font-family:var(--hs-font,system-ui)');
+    t.textContent=name;svg.appendChild(t);if(!isExteriorVoid(floor,id)){const a=document.createElementNS(NS,'text');a.setAttribute('x',x);a.setAttribute('y',y+fs*1.15);a.setAttribute('text-anchor','middle');a.setAttribute('font-size',Math.max(8,fs*.8));a.setAttribute('fill','#334155');a.setAttribute('stroke','rgba(255,255,255,.85)');a.setAttribute('stroke-width','3');a.setAttribute('paint-order','stroke');a.textContent=(cnt[id]*CELL_M2).toFixed(1).replace('.',',')+' m²';svg.appendChild(a)}}}
 function setupOverlay(svg){svg.setAttribute('width',W*PX);svg.setAttribute('height',H*PX);svg.setAttribute('viewBox','0 0 '+(W*PX)+' '+(H*PX));}
 function renderStructureOverlay(){structureSvg.innerHTML='';setupOverlay(structureSvg);structureSvg.classList.toggle('hiddenLayer',!visibility.chimney);if(!visibility.chimney)return;if(floor===floors()[0]){for(const b of Array.isArray(structureExtra.beams)?structureExtra.beams:[]){const [x1,y1,x2,y2]=b.o==='h'?[b.from*PX,b.line*PX,(+b.to+1)*PX,b.line*PX]:[b.line*PX,b.from*PX,b.line*PX,(+b.to+1)*PX];const l=document.createElementNS('http://www.w3.org/2000/svg','line');for(const [k,v] of Object.entries({x1:x1+2,y1:y1+2,x2:x2+2,y2:y2+2,stroke:'#7c3aed','stroke-width':5,'stroke-linecap':'round',opacity:.75,'stroke-dasharray':b.hidden?'8 5':''}))l.setAttribute(k,v);const t=document.createElementNS('http://www.w3.org/2000/svg','title');t.textContent='Podciąg (moduł Konstrukcja)';l.appendChild(t);structureSvg.appendChild(l)}
   for(const p of Array.isArray(structureExtra.columns)?structureExtra.columns:[]){const r=svgRect(p.x*PX+2-6,p.y*PX+2-6,12,12,{fill:'#0f172a',stroke:'#fff','stroke-width':2});const t=document.createElementNS('http://www.w3.org/2000/svg','title');t.textContent='Słup (moduł Konstrukcja)';r.appendChild(t);structureSvg.appendChild(r)}}for(const i of chimney){const[x,y]=xy(i);structureSvg.appendChild(svgRect(x*PX+2,y*PX+2,PX-4,PX-4,{class:'chimneyCell'}));}}
@@ -505,7 +515,7 @@ function renderConditionEditor(){const root=$('conditionEditor');root.innerHTML=
 function renderConditionsTab(){if(!definition)return;const active=definition.conditions.filter(c=>c.enabled!==false).length;$('conditionsSummary').innerHTML='<span class="badge info">Wszystkie: '+definition.conditions.length+'</span><span class="badge ok">Aktywne: '+active+'</span><span class="badge">Wyłączone: '+(definition.conditions.length-active)+'</span>';renderConditionsList();renderConditionEditor();}
 function renderAll(){if(!definition)return;syncSettingsUI();renderViewTabs();renderHouseOutlineControls();renderFloorTabs();renderModeBar();renderPlan();renderOutdoorOverlay();renderOutdoorPanel();renderLegend();renderSelected();renderOpeningsSummary();renderValidation();renderHint();if(activeView==='rooms')renderRoomsTab();if(activeView==='conditions')renderConditionsTab();saveLocal();}
 function renderMeta(){paintedInfo.textContent='Obrys '+(W*CELL_M).toFixed(2)+' × '+(H*CELL_M).toFixed(2)+' m: wnętrze '+paintedArea(floor).toFixed(2)+' m²; wnęki '+nicheArea(floor).toFixed(2)+' m²; komin '+(chimney.size*CELL_M2).toFixed(2)+' m²';}
-function renderAfterBaseEdit(){renderStructureOverlay();renderEdgeOverlay();renderLegend();renderSelected();renderOpeningsSummary();renderValidation();renderElevations();renderMeta();saveLocal();}
+function renderAfterBaseEdit(){renderStructureOverlay();renderEdgeOverlay();renderLabels();renderLegend();renderSelected();renderOpeningsSummary();renderValidation();renderElevations();renderMeta();saveLocal();}
 function renderAfterOpeningEdit(){renderEdgeOverlay();renderOpeningsSummary();renderValidation();renderElevations();saveLocal();}
 function renderAfterOutdoorEdit(){renderOutdoorOverlay();renderOutdoorPanel();saveLocal();}
 
@@ -556,7 +566,7 @@ let lastPaint=null,paintDirty=false;
 function paintLineTo(i,erase){const n=(mode==='room'||mode==='eraseRoom')?brushCells():1,x1=i%W,y1=Math.floor(i/W),x0=lastPaint==null?x1:lastPaint%W,y0=lastPaint==null?y1:Math.floor(lastPaint/W),steps=Math.max(Math.abs(x1-x0),Math.abs(y1-y0),1);
   for(let s=0;s<=steps;s++){const x=Math.round(x0+(x1-x0)*s/steps),y=Math.round(y0+(y1-y0)*s/steps);if(mode==='chimney'||mode==='eraseChimney'){paintIndex(y*W+x,erase);continue}
     if(n>1){const {x0:bx,y0:by}=brushBlock(y*W+x);for(let yy=by;yy<by+n;yy++)for(let xx=bx;xx<bx+n;xx++)if(xx<W&&yy<H&&paintOne(yy*W+xx,erase,true))paintDirty=true}else if(paintOne(y*W+x,erase,true))paintDirty=true}
-  lastPaint=i;if(paintDirty)renderEdgeOverlay()}
+  lastPaint=i;if(paintDirty){renderEdgeOverlay();renderLabels()}}
 function paintEnd(){if(painting&&paintDirty)renderAfterBaseEdit();painting=false;lastPaint=null;paintDirty=false}
 plan.addEventListener('pointermove',e=>{showGhost(e);if(!painting||!['room','eraseRoom','chimney','eraseChimney'].includes(mode))return;const cell=cellFromPointer(e);if(cell&&plan.contains(cell))paintLineTo(Number(cell.dataset.i),dragErase);});
 plan.addEventListener('pointerup',paintEnd);plan.addEventListener('pointercancel',paintEnd);plan.addEventListener('contextmenu',e=>e.preventDefault());
@@ -594,7 +604,7 @@ $('topDirection').addEventListener('change',()=>{pushHistory();const D=['north',
   orientation.top=nw;if(turn%2===1)elevationSettings={...elevationSettings,ridge:elevationSettings.ridge==='north-south'?'east-west':'north-south'};renderAll();});
 $('openObrysBtn').addEventListener('click',()=>{saveLocal();window.HouserNav&&HouserNav.go('obrys');});
 $('openBrylaBtn').addEventListener('click',()=>{saveLocal();window.HouserNav&&HouserNav.go('kondygnacje-dach');});
-for(const [id,key] of [['showOpenings','openings'],['showChimney','chimney']])$(id).addEventListener('change',()=>{visibility[key]=$(id).checked;renderAll();});
+for(const [id,key] of [['showOpenings','openings'],['showChimney','chimney'],['showLabels','labels']])$(id).addEventListener('change',()=>{visibility[key]=$(id).checked;renderAll();});
 $('clearOutdoorBtn').addEventListener('click',()=>{if(!outdoorStructures.length)return;if(confirm('Usunąć wszystkie tarasy i pergole z projektu?')){pushHistory();outdoorStructures=[];renderAll();}});
 outdoorSvg.addEventListener('contextmenu',e=>e.preventDefault());
 outdoorSvg.addEventListener('pointerdown',e=>{if(mode!=='outdoor'||!visibility.outdoor||floor!==floors()[0])return;e.preventDefault();pushHistory();const erase=e.button===2||$('outdoorType').value==='erase';outdoorDrag={erase,type:erase?null:$('outdoorType').value};try{outdoorSvg.setPointerCapture(e.pointerId);}catch(_){};const c=outdoorCellFromPointer(e);if(paintOutdoorCell(c.cx,c.cy,outdoorDrag.type))renderOutdoorOverlay();else if(!outdoorDrag.erase&&c.cx>=0&&c.cy>=0&&c.cx<W&&c.cy<H)interactionHint.textContent='Taras / pergola: maluj kratki poza obrysem domu.';});
