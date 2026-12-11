@@ -462,6 +462,9 @@ const base=JSON.parse(fs.readFileSync(path.join(ROOT,'examples','uklad-domu-v7.j
   const D=W.HouserDefinition,d=D.emptyDefinition();ok(d.conditions.some(c=>c.type==='maxSideGlazing'&&c.edge==='north')&&/najwyżej 20% okien/.test(D.conditionLabel(d.conditions.find(c=>c.type==='maxSideGlazing'),d)),'okna: reguła „od północy najwyżej 20% okien” w nowym domu');
   const q={...p0,openings:{...p0.openings,ground:{...p0.openings.ground}}},vq=W.HouserValidator.create(q),c1={type:'maxSideGlazing',floor:'ground',edge:'north',value:100},c0={type:'maxSideGlazing',floor:'ground',edge:'north',value:0};
   ok(vq.evaluate(c1).ok&&!vq.evaluate(c0).ok,'okna: walidator liczy udział okien od strony')}
+ // barierki rysowane: typ „barierka” w ścianach; nie jest ścianą dla Konstrukcji i ilości; włącza tryb „tylko narysowane”
+ {const HW=W.HouserWalls,p={walls:{upper:{'h:3:4':'rail'}},definitionSnapshot:{floorOrder:['ground','upper']}};
+  ok(HW.TYPES.rail&&HW.ORDER.includes('rail')&&HW.at(p,'upper','h:3:4')==='rail'&&HW.kind(p,'upper','h:3:4')===null&&HW.hasRails(p,'upper')&&!HW.hasRails(p,'ground'),'barierki: typ „barierka”, nie konstrukcyjna, wyłącza automat tylko na swojej kondygnacji')}
  // szukanie z limitem czasu: wiele prób, postęp, wyniki z różnych prób
  {const P=GN.program(W.HouserWizard.spec({mode:'rooms',storeys:'1'}));let prog=0;const t0=Date.now();
   PENDING.push(GN.search(P,{timeMs:4000,pop:30,polish:200,fixes:[{mirror:false},{mirror:true}],onProgress:()=>prog++}).then(r=>{ok(r.pool.length>=1&&r.evals>200&&prog>0&&Date.now()-t0<9000,'szukanie: '+r.tries+' prób, '+r.evals+' układów, postęp '+prog+'×');

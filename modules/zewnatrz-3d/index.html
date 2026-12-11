@@ -118,10 +118,14 @@ function buildSlabs(){ const c=C(),e=elev(),gh=e.groundHeight,full=e.upperType!=
     if(u&&!g)addQuad([x0,gh-.01,z0],[x1,gh-.01,z0],[x1,gh-.01,z1],[x0,gh-.01,z1],'#e7e2d9',{stroke:'#e7e2d9'}); // spód piętra nad wnęką parteru
     if(full&&isVoidCell('upper',x,y)&&g&&underTopRoof(x0+c/2,z0+c/2))addQuad([x0,e.eave-.01,z0],[x1,e.eave-.01,z0],[x1,e.eave-.01,z1],[x0,e.eave-.01,z1],'#b9b2a7',{stroke:'#b9b2a7'}); // sufit wnęki (w cieniu)
   }
-  // balustrada: krawędź wnęki na piętrze od strony, gdzie nie ma już budynku
+  // balustrada loggii: tylko narysowana (poniżej dawny automat – nieużywany)
   const rail=(ax,az,bx,bz)=>{const h=1.05,y=gh;addQuad([ax,y,az],[bx,y,bz],[bx,y+h,bz],[ax,y+h,az],'#9cc3dd',{stroke:'#6b7c8f',alpha:.35});
     const t=.05;addQuad([ax,y+h-t,az],[bx,y+h-t,bz],[bx,y+h,bz],[ax,y+h,az],'#2f3640',{stroke:'#2f3640'})};
   const outside=(x,y)=>!floorCellOccupied('upper',x,y)&&!isVoidCell('upper',x,y);
+  // barierki narysowane w Układzie pomieszczeń (typ „barierka”) – wtedy tylko one, bez automatu
+  // barierki tylko narysowane w Układzie pomieszczeń (typ „barierka”) – bez automatu
+  for(const [k,t] of Object.entries(project.walls?.upper||{})){if(t!=='rail')continue;const m=/^([vh]):(\d+):(\d+)$/.exec(k);if(!m)continue;const X=+m[2]*c,Y=+m[3]*c;if(m[1]==='h')rail(X,Y,X+c,Y);else rail(X,Y,X,Y+c)}
+  return;
   for(let y=0;y<H();y++)for(let x=0;x<W();x++){if(!isVoidCell('upper',x,y)||!floorCellOccupied('ground',x,y))continue;const x0=x*c,z0=y*c,x1=x0+c,z1=z0+c;
     if(outside(x,y-1))rail(x0,z0,x1,z0);if(outside(x,y+1))rail(x0,z1,x1,z1);if(outside(x-1,y))rail(x0,z0,x0,z1);if(outside(x+1,y))rail(x1,z0,x1,z1)}
 }

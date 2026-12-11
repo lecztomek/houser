@@ -254,7 +254,8 @@ function isHole(f,id){return f==='upper' && (id==='pustka'||id==='schody')}
 // galeria = antresola / hol / komunikacja przy pustce – po id albo po nazwie (pomieszczenie dodane ręcznie, np. „Antresola”)
 function isGalleryRoom(f,id){if(f!=='upper')return false;if(id==='hol_gora'||id==='antresola')return true;const nm=project?.definitionSnapshot?.floors?.[f]?.rooms?.find(r=>r.id===id)?.name||'';return /antresol|galeri|komunikac|\bhol\b|korytarz/i.test(nm)}
 // przy pustce: przejście otwarte = zawsze balustrada; galeria bez otworu – balustrada; inaczej ściana (z drzwiami / oknem, jeśli są)
-function holeNeedsRailing(f,roomId,opening){return opening==='opening'||(isGalleryRoom(f,roomId)&&!opening)}
+// przy pustce bez narysowanej barierki: galeria / przejście otwarte – krawędź otwarta (barierki tylko rysowane w Układzie pomieszczeń, bez automatu)
+function holeOpenEdge(f,roomId,opening){return opening==='opening'||(isGalleryRoom(f,roomId)&&!opening)}
 // Wyjście ze schodów na górze: krawędzie otworu w stropie, przez które schodzi się z ostatniego stopnia na piętro – bez balustrady i ściany.
 // Kierunek z dwóch ostatnich stopni, kilka równoległych linii na całą szerokość biegu.
 let stairExitEdges=new Set();
@@ -710,7 +711,8 @@ function addRoofWindows3D(){if(!roofEnabled())return;const f='upper',c=grid().ce
     const bl=HouserOpenings.blindOf(project,info);if(!bl)continue;
     if(bl.look==='band'||bl.look==='curtain')q(d1-(d1-d0)*.45,d1-.06,t0+.06,t1-.06,.05,bl.color,.95);else q(d0+.06,d1-.06,t0+.06,t1-.06,.04,bl.color,.55)}}
 // balustrada wnęki (loggii) na piętrze: krawędź komórki-wnęki od strony, gdzie nie ma już budynku
-function addLoggiaRails(){const f='upper',g=grid(),c=g.cellMeters,base=floorBase(f),isV=(x,y)=>{const id=roomAt(f,x,y);return !!id&&isExteriorVoid(f,id)},
+function addLoggiaRails(){return; // barierki loggii tylko rysowane (typ „barierka” w Układzie pomieszczeń)
+  const f='upper',g=grid(),c=g.cellMeters,base=floorBase(f),isV=(x,y)=>{const id=roomAt(f,x,y);return !!id&&isExteriorVoid(f,id)},
   out=(x,y)=>{const id=roomAt(f,x,y);return !id||(cellClass(f,id)==='outside'&&!isExteriorVoid(f,id))},gOcc=(x,y)=>cellClass('ground',roomAt('ground',x,y))!=='outside';
   for(let y=0;y<g.height;y++)for(let x=0;x<g.width;x++){if(!isV(x,y)||!gOcc(x,y))continue;
     if(out(x,y-1))addRailing2D('h',(x+.5)*c,y*c,c,base);if(out(x,y+1))addRailing2D('h',(x+.5)*c,(y+1)*c,c,base);
@@ -801,6 +803,7 @@ function build3D(){
     }
     for(let y=0;y<=g.height;y++)for(let x=0;x<g.width;x++){
       const a=roomAt(f,x,y-1),b=roomAt(f,x,y),ca=cellClass(f,a),cb=cellClass(f,b),wt=window.HouserWalls?HouserWalls.at(project,f,openKeyH(x,y)):null;curT=wt&&wt!=='none'?HouserWalls.TYPES[wt].t:null;
+      if(wt==='rail'){if(ca!=='outside'||cb!=='outside')addRailing2D('h',(x+.5)*c,y*c,c,base);continue}
       if(ca===cb&&a===b){if(wt&&wt!=='none'&&ca==='room')addWall2D('h',(x+.5)*c,y*c,c,f==='upper'?upperEdgeHeight('h',x,y,c):h,base,null,false);continue} // ściana narysowana w środku pomieszczenia
       if(wt==='none'&&ca==='room'&&cb==='room'&&!openingAt(f,openKeyH(x,y)))continue; // brak ściany – otwarta przestrzeń między pomieszczeniamiif(f==='ground'&&(a==='schody'||b==='schody')&&ca==='room'&&cb==='room'&&modelStairs().length)continue; // schody z modułu – otwarte do sąsiednich pomieszczeń
       const opKey=openKeyH(x,y),op=openingAt(f,opKey),opInfo=(curOpKey=opKey,curOpFloor=f,curOpInfo=op&&['window','door','hst'].includes(op)?HouserOpenings.resolve(project,f,opKey,op):null),roomA=ca==='room',roomB=cb==='room',holeA=ca==='hole',holeB=cb==='hole',insideA=roomA||holeA,insideB=roomB||holeB;curOut=!insideA?-1:(!insideB?1:0);
@@ -810,7 +813,7 @@ function build3D(){
       if((holeA&&roomB)||(holeB&&roomA)){
         const roomId=roomA?a:b;
         if(f==='upper'&&stairExitEdges.has(opKey))continue; // wyjście ze schodów
-        if(holeNeedsRailing(f,roomId,op)){addRailing2D('h',(x+.5)*c,y*c,c,base)}
+        if(holeOpenEdge(f,roomId,op)){}
         else{addWall2D('h',(x+.5)*c,y*c,c,edgeH,base,op&&op!=='opening'?op:null,false)}
         continue
       }
@@ -819,6 +822,7 @@ function build3D(){
     }
     for(let x=0;x<=g.width;x++)for(let y=0;y<g.height;y++){
       const a=roomAt(f,x-1,y),b=roomAt(f,x,y),ca=cellClass(f,a),cb=cellClass(f,b),wt=window.HouserWalls?HouserWalls.at(project,f,openKeyV(x,y)):null;curT=wt&&wt!=='none'?HouserWalls.TYPES[wt].t:null;
+      if(wt==='rail'){if(ca!=='outside'||cb!=='outside')addRailing2D('v',x*c,(y+.5)*c,c,base);continue}
       if(ca===cb&&a===b){if(wt&&wt!=='none'&&ca==='room')addWall2D('v',x*c,(y+.5)*c,c,f==='upper'?upperEdgeHeight('v',x,y,c):h,base,null,false);continue} // ściana narysowana w środku pomieszczenia
       if(wt==='none'&&ca==='room'&&cb==='room'&&!openingAt(f,openKeyV(x,y)))continue; // brak ściany – otwarta przestrzeń między pomieszczeniamiif(f==='ground'&&(a==='schody'||b==='schody')&&ca==='room'&&cb==='room'&&modelStairs().length)continue; // schody z modułu – otwarte do sąsiednich pomieszczeń
       const opKey=openKeyV(x,y),op=openingAt(f,opKey),opInfo=(curOpKey=opKey,curOpFloor=f,curOpInfo=op&&['window','door','hst'].includes(op)?HouserOpenings.resolve(project,f,opKey,op):null),roomA=ca==='room',roomB=cb==='room',holeA=ca==='hole',holeB=cb==='hole',insideA=roomA||holeA,insideB=roomB||holeB;curOut=!insideA?-1:(!insideB?1:0);
@@ -828,7 +832,7 @@ function build3D(){
       if((holeA&&roomB)||(holeB&&roomA)){
         const roomId=roomA?a:b;
         if(f==='upper'&&stairExitEdges.has(opKey))continue; // wyjście ze schodów
-        if(holeNeedsRailing(f,roomId,op)){addRailing2D('v',x*c,(y+.5)*c,c,base)}
+        if(holeOpenEdge(f,roomId,op)){}
         else{addWall2D('v',x*c,(y+.5)*c,c,edgeH,base,op&&op!=='opening'?op:null,false)}
         continue
       }
